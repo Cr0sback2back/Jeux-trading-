@@ -2,7 +2,7 @@
 (Yahoo Finance via yfinance), puis écrit data/news.json pour l'onglet « Actus » du jeu.
 Pour rester discret, chaque exécution ne met à jour qu'une partie des entreprises (rotation),
 et réutilise le reste depuis la version déjà en ligne."""
-import json, os, re, sys, time, urllib.parse, urllib.request
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, date
 from email.utils import parsedate_to_datetime
@@ -14,7 +14,8 @@ SITE = os.environ.get("SITE_URL", "https://cr0sback2back.github.io/Jeux-trading-
 HERE = os.path.dirname(os.path.abspath(__file__))
 CATALOG = json.load(open(os.path.join(HERE, "catalog.json"), encoding="utf-8"))
 NOW = int(time.time())
-CHUNK = 25
+CHUNK = 15
+BLOCKED = {"n": 0}  # nombre de refus d'affilée de Google
 MAX_AGE = 7 * 86400
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
 
@@ -41,6 +42,23 @@ def tags_of(title):
 
 
 def gnews(query, n=8):
+    if BLOCKED["n"] >= 3:
+        raise RuntimeError("Google limite les demandes, on reprendra à la prochaine exécution")
+    for attempt in range(2):
+        try:
+            res = _gnews(query, n)
+            BLOCKED["n"] = 0
+            return res
+        except urllib.error.HTTPError as e:
+            if e.code != 429:
+                raise
+            BLOCKED["n"] += 1
+            if attempt == 0 and BLOCKED["n"] < 3:
+                time.sleep(15)
+    raise RuntimeError("HTTP 429")
+
+
+def _gnews(query, n=8):
     url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({"q": query + " when:7d", "hl": "fr", "gl": "FR", "ceid": "FR:fr"})
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=20) as r:
@@ -97,13 +115,15 @@ def main():
     earnings = {k: v for k, v in (prev.get("earnings") or {}).items() if v >= date.today().isoformat()}
 
     # Actualités générales du marché (à chaque exécution)
-    market = []
-    for q in ["CAC 40 Bourse de Paris", "Wall Street bourse", "BCE taux", "Fed taux", "marchés financiers"]:
+    queries = ["CAC 40 Bourse de Paris", "Wall Street bourse", "BCE Fed taux", "marchés financiers inflation", "Bourse de Paris séance"]
+    r = (NOW // 600) % len(queries)
+    market = [x for x in prev.get("market", []) if NOW - x["d"] <= 3 * 86400]
+    for q in (queries if not prev else [queries[r], queries[(r + 1) % len(queries)]]):
         try:
             market += gnews(q, 8)
         except Exception as e:  # noqa: BLE001
             print("FAIL actus", q, e, file=sys.stderr)
-        time.sleep(1)
+        time.sleep(3)
     seen, m2 = set(), []
     for x in sorted(market, key=lambda x: -x["d"]):
         k = re.sub(r"\W+", "", x["t"].lower())[:60]
@@ -117,7 +137,11 @@ def main():
     n_chunks = max(1, -(-len(targets) // CHUNK))
     k = (NOW // 600) % n_chunks
     missing = [a for a in targets if a["s"] not in by_sym]
-    todo = (missing + targets[k * CHUNK:(k + 1) * CHUNK])[: CHUNK + 10] if prev else targets
+    todo = []
+    for a in missing + targets[k * CHUNK:(k + 1) * CHUNK]:
+        if a not in todo:
+            todo.append(a)
+    todo = todo[:CHUNK]
     ok = 0
     for a in todo:
         name = base_name(a["name"])
@@ -133,7 +157,7 @@ def main():
                 earnings[a["s"]] = ed
             else:
                 earnings.pop(a["s"], None)
-        time.sleep(0.5)
+        time.sleep(3)
 
     data = {"updated": NOW, "market": m2[:30], "bySym": by_sym, "earnings": earnings}
     with open(os.path.join(OUT, "news.json"), "w") as f:

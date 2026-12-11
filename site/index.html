@@ -23,6 +23,7 @@
     <button data-view="marche" class="active"><span>🌍</span>Marchés</button>
     <button data-view="portefeuille"><span>💼</span>Portefeuille</button>
     <button data-view="ordres"><span>📝</span>Ordres</button>
+    <button data-view="actus"><span>📰</span>Actus</button>
     <button data-view="apprendre"><span>🎓</span>Apprendre</button>
     <button data-view="trophees"><span>🏆</span>Trophées</button>
   </nav>
@@ -110,12 +111,24 @@
     </div>
   </section>
 
+  <!-- ACTUS -->
+  <section id="view-actus" class="view">
+    <div class="card learn-head">
+      <div>
+        <h1>📰 Les infos qui font bouger les cours</h1>
+        <p>Le calendrier des grands rendez-vous et les dernières actualités, en français. Chaque info a une <b>étiquette</b> : passe dessus (ou clique) pour savoir comment ce genre de nouvelle fait souvent bouger les prix.</p>
+        <p class="muted small">Rappel : le marché réagit à la <b>surprise</b>. Une bonne nouvelle déjà attendue peut faire baisser un cours ! <button class="linkish" data-goto-lesson="infos">Lire la leçon →</button></p>
+      </div>
+    </div>
+    <div id="actusBody"><div class="empty"><div class="big">⏳</div>Chargement des actualités…</div></div>
+  </section>
+
   <!-- APPRENDRE -->
   <section id="view-apprendre" class="view">
     <div class="learn-head card">
       <div>
         <h1>🎓 Apprendre la bourse</h1>
-        <p>13 petites leçons de 2 minutes, un quiz pour te tester et un lexique. Les mots <span class="term" data-term="Volatilité">soulignés</span> s'expliquent quand tu passes dessus ou que tu cliques.</p>
+        <p>14 petites leçons de 2 minutes, un quiz pour te tester et un lexique. Les mots <span class="term" data-term="Volatilité">soulignés</span> s'expliquent quand tu passes dessus ou que tu cliques.</p>
       </div>
       <div class="progress-ring" id="learnProgress"></div>
     </div>

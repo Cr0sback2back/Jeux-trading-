@@ -282,3 +282,55 @@ CONTENT.tips = [
   "Avant d'acheter, demande-toi : est-ce que je comprends ce que fait cette entreprise ?",
   "Les cryptos s'échangent même le week-end : pratique pour tester le jeu à toute heure !",
 ];
+
+// ---------- Actualités : catégories d'informations ----------
+CONTENT.tags = {
+  resultats: { ic: "📊", n: "Résultats", e: "L'entreprise publie ses ventes et ses bénéfices. Si c'est mieux que ce que les investisseurs attendaient, le cours monte souvent ; si c'est moins bien, il baisse. C'est la surprise qui compte, pas le chiffre lui-même !" },
+  dividende: { ic: "💶", n: "Dividende", e: "Un dividende plus élevé ou un rachat d'actions rendent l'action plus attractive : en général, plutôt bon pour le cours." },
+  operation: { ic: "🤝", n: "Rachat / fusion", e: "Quand une entreprise est rachetée, son cours bondit souvent (l'acheteur paie plus cher). L'acheteur, lui, baisse parfois car il dépense beaucoup d'argent." },
+  taux: { ic: "🏦", n: "Taux d'intérêt", e: "Quand la BCE ou la Fed montent leurs taux, emprunter coûte plus cher et l'épargne rapporte plus : la bourse a tendance à baisser. Quand ils baissent, c'est l'inverse." },
+  inflation: { ic: "🛒", n: "Inflation", e: "Une inflation plus forte que prévu fait craindre une hausse des taux : souvent négatif pour la bourse. Une inflation qui ralentit rassure." },
+  emploi: { ic: "👷", n: "Emploi", e: "Les chiffres de l'emploi montrent la santé de l'économie. Des suppressions de postes dans une entreprise peuvent faire monter son cours (économies) ou baisser (difficultés)." },
+  justice: { ic: "⚖️", n: "Justice / amende", e: "Une enquête, un procès ou une amende créent de l'incertitude : le cours baisse souvent, surtout si la somme est importante." },
+  analyste: { ic: "🔍", n: "Avis d'analyste", e: "Des banques donnent leur avis (acheter, vendre) et un « objectif de cours ». Un relèvement fait souvent monter le cours sur le moment… mais les analystes se trompent aussi !" },
+  energie: { ic: "🛢️", n: "Énergie", e: "Le prix du pétrole et du gaz fait bouger les compagnies pétrolières (TotalEnergies, Chevron) mais aussi les compagnies aériennes et l'inflation." },
+  geopolitique: { ic: "🌍", n: "Géopolitique", e: "Guerres, élections ou droits de douane créent de l'incertitude. Les marchés détestent l'incertitude : ça provoque souvent des baisses." },
+  produit: { ic: "🚀", n: "Contrat / produit", e: "Un gros contrat, une commande ou un nouveau produit peuvent annoncer de futures ventes : plutôt positif pour le cours." },
+  ia: { ic: "🤖", n: "Intelligence artificielle", e: "L'IA est le grand thème de la bourse en ce moment : les annonces autour des puces et de l'IA font beaucoup bouger les valeurs technologiques." },
+};
+
+// ---------- Calendrier des grands rendez-vous ----------
+// Dates officielles : BCE (ecb.europa.eu) et Fed (federalreserve.gov). Heures de Paris.
+CONTENT.events = [
+  ...["2026-12-17", "2027-02-04", "2027-03-18", "2027-04-29", "2027-06-10", "2027-07-22", "2027-09-09", "2027-10-28", "2027-12-16"]
+    .map((d) => ({ d, h: "14:15", type: "bce", t: "Décision de la BCE sur les taux", ic: "🇪🇺" })),
+  ...["2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15"]
+    .map((d) => ({ d, h: "20:00", type: "fed", t: "Décision de la Fed sur les taux", ic: "🇺🇸" })),
+];
+CONTENT.eventHelp = {
+  bce: "La Banque centrale européenne fixe le taux d'intérêt de la zone euro. Une baisse des taux aide souvent la bourse (CAC 40, DAX), une hausse la freine. Les marchés bougent beaucoup ce jour-là, surtout pendant la conférence de presse.",
+  fed: "La Réserve fédérale américaine fixe les taux aux États-Unis. C'est l'événement le plus surveillé au monde : il fait bouger Wall Street, le dollar… et donc aussi la bourse de Paris.",
+  emploi: "Chaque mois, les États-Unis publient le nombre d'emplois créés. Trop fort, ça fait craindre des taux élevés ; trop faible, ça fait craindre un ralentissement. Grosse journée pour les marchés à 14h30.",
+  resultats: "L'entreprise va publier ses résultats (ventes, bénéfices). Le cours peut bouger fortement, dans un sens ou dans l'autre, selon que les chiffres battent ou non les attentes.",
+};
+
+CONTENT.lessons.splice(4, 0, {
+  id: "infos", icon: "📰", title: "Les infos qui font bouger les cours",
+  body: `
+<p>Les prix bougent quand <b>une information change ce que les investisseurs pensent d'une entreprise</b>. Mais attention au piège : le marché réagit à la <b>surprise</b>, pas à la nouvelle elle-même.</p>
+<p><b>Exemple :</b> une entreprise annonce +20 % de bénéfices. Bonne nouvelle ? Si les investisseurs attendaient +30 %, le cours… <b class="down">baisse</b> ! Ce qui était attendu est « déjà dans les prix ».</p>
+<p>Les grandes familles d'infos :</p>
+<ul>
+<li>📊 <b>Les résultats</b> des entreprises (tous les 3 ou 6 mois).</li>
+<li>🏦 <b>Les décisions des banques centrales</b> (BCE, Fed) sur les <span class="term" data-term="Taux d'intérêt">taux d'intérêt</span>.</li>
+<li>🛒 <b>Les chiffres de l'économie</b> : inflation, emploi, croissance.</li>
+<li>🤝 <b>Les opérations</b> : rachats, fusions, gros contrats.</li>
+<li>🌍 <b>La géopolitique</b> : guerres, élections, droits de douane.</li>
+</ul>
+<p>Dans l'onglet <b>📰 Actus</b>, tu trouves le calendrier des prochains rendez-vous et les dernières infos, chacune avec une étiquette qui explique son effet habituel.</p>
+<p><b>Règle d'or :</b> quand tu lis une info, elle est déjà connue de milliers de professionnels qui ont réagi en quelques secondes. Ne te précipite pas : demande-toi si ça change vraiment l'avenir de l'entreprise.</p>`,
+  key: "Le marché réagit à la surprise par rapport aux attentes. Une info connue est déjà « dans les prix ».",
+});
+CONTENT.quiz.push({ q: "Une entreprise annonce +20 % de bénéfices, mais les investisseurs attendaient +30 %. Que fait probablement son cours ?", a: ["Il monte fortement", "Il baisse", "Il ne bouge pas", "La bourse ferme"], c: 1, e: "Le marché réagit à la surprise : c'est moins bien que prévu, donc le cours baisse souvent." });
+CONTENT.glossary["Banque centrale"] = "Institution qui gère la monnaie d'un pays ou d'une zone et fixe les taux d'intérêt : la BCE pour l'euro, la Fed pour le dollar.";
+CONTENT.glossary["Publication de résultats"] = "Moment où une entreprise dévoile ses ventes et bénéfices, en général tous les trimestres. Le cours bouge souvent beaucoup ce jour-là.";
