@@ -118,6 +118,9 @@ tr.click{cursor:pointer} tr.click:hover td{background:rgba(124,92,255,.07)}
 .ranges button{background:none;border:1px solid transparent;border-radius:8px;padding:4px 10px;cursor:pointer;color:var(--muted);font-weight:600}
 .ranges button.active{border-color:var(--line);background:var(--card2);color:var(--text)}
 
+.members{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;max-height:320px;overflow:auto}
+.member{display:flex;justify-content:space-between;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 10px;cursor:pointer;font-size:.85rem;text-align:left}
+.member:hover{border-color:var(--accent)}
 .alloc{display:flex;flex-direction:column;align-items:center;gap:12px}
 .legend{width:100%;display:flex;flex-direction:column;gap:6px;font-size:.88rem}
 .legend div{display:flex;justify-content:space-between;gap:8px}

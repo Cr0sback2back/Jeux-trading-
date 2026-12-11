@@ -49,7 +49,7 @@ async function run(name, ctxOpts) {
     if (await page.locator("#welcome").isVisible()) bad(`${W}: « Je commence à jouer » ne ferme pas l'accueil`);
   }
   // Filtres, tri, recherche, favoris
-  for (const f of ["index", "France", "USA", "crypto", "fav", "all"]) {
+  for (const f of ["index", "CAC 40", "Dow Jones", "NASDAQ 100", "crypto", "fav", "all"]) {
     await click(page, `#filters [data-f="${f}"]`, W);
     const n = await page.locator(".asset").count();
     if (!n && f !== "fav") bad(`${W}: le filtre ${f} n'affiche rien`);
@@ -73,6 +73,23 @@ async function run(name, ctxOpts) {
   if (!(await page.locator(".toast").count())) bad(`${W}: « Vendre » sans position ne dit rien`);
   await click(page, "#go", W);
   await page.keyboard.press("Escape");
+  // Composition d'un indice : on clique sur une de ses actions
+  for (const [idx, n] of [["^FCHI", 40], ["^DJI", 30], ["^NDX", 100]]) {
+    await click(page, `.asset[data-sym="${idx}"]`, W);
+    const m = await page.locator("#members .member").count();
+    if (m < n * 0.9) bad(`${W}: la fiche ${idx} ne montre que ${m} actions sur ${n}`);
+    if (idx !== "^NDX") await page.keyboard.press("Escape");
+  }
+  await click(page, "#members .member", W);
+  if (!(await page.locator("#trade").isVisible())) bad(`${W}: cliquer une action de l'indice n'ouvre pas sa fiche`);
+  await page.waitForTimeout(800);
+  if (await page.locator("#dStats .v.muted").count()) bad(`${W}: l'historique d'une action ne se charge pas`);
+  await page.keyboard.press("Escape");
+  const counts = {};
+  for (const f of ["CAC 40", "Dow Jones", "NASDAQ 100"]) { await click(page, `#filters [data-f="${f}"]`, W); counts[f] = await page.locator(".asset").count(); }
+  console.log(name, "actions par filtre :", JSON.stringify(counts));
+  if (counts["CAC 40"] < 36 || counts["Dow Jones"] < 27 || counts["NASDAQ 100"] < 90) bad(`${W}: il manque des actions dans les filtres`);
+  await click(page, '#filters [data-f="all"]', W);
   // Achats sur différents actifs
   for (const sym of ["AAPL", "MC.PA", "BTC-EUR", "^FCHI"]) {
     await click(page, `.asset[data-sym="${sym}"]`, W);

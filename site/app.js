@@ -283,12 +283,29 @@ function sparkline(pts, w = 90, h = 30, base) {
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path d="${d}" fill="none" stroke="${up ? "var(--up)" : "var(--down)"}" stroke-width="1.6"/></svg>`;
 }
 function lastSession(a) {
-  const pts = a.intraday || [];
-  if (!pts.length) return [];
+  const h = HIST[a.symbol];
+  const pts = h ? h.intraday : null;
+  if (!pts || !pts.length) return a.spark || [];
   if (a.type === "crypto") return pts.filter((p) => p[0] >= pts[pts.length - 1][0] - 86400);
   const lastDay = new Date(pts[pts.length - 1][0] * 1000).toDateString();
   return pts.filter((p) => new Date(p[0] * 1000).toDateString() === lastDay);
 }
+// Historique détaillé d'un actif, chargé à la demande
+const HIST = {};
+async function loadHist(a) {
+  if (HIST[a.symbol] && Date.now() - HIST[a.symbol].at < 120000) return HIST[a.symbol];
+  try {
+    const r = await fetch(`data/history/${a.file}.json?t=${Math.floor(Date.now() / 60000)}`);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const h = await r.json();
+    HIST[a.symbol] = { intraday: h.intraday || [], daily: h.daily || [], at: Date.now() };
+  } catch (e) {
+    if (!HIST[a.symbol]) HIST[a.symbol] = { intraday: [], daily: [], at: 0, err: true };
+  }
+  return HIST[a.symbol];
+}
+const INDEX_MEMBERS = { "^FCHI": "CAC 40", "^DJI": "Dow Jones", "^NDX": "NASDAQ 100", "^IXIC": "NASDAQ 100" };
+const descOf = (a) => a.desc || C.descriptions[a.symbol] || "";
 function donut(parts) {
   const total = parts.reduce((s, p) => s + p.v, 0) || 1;
   let acc = 0, segs = "";
@@ -337,7 +354,7 @@ function assetCard(a) {
   const ch = dayChg(a), own = S.positions[a.symbol], fav = S.favs.includes(a.symbol);
   return `<div class="asset" data-sym="${a.symbol}">
     <div class="asset-top">
-      <div><div class="name">${esc(a.name)}</div><div class="sym">${esc(a.symbol)} · ${a.type === "index" ? "Indice" : a.type === "crypto" ? "Crypto" : a.region}</div></div>
+      <div><div class="name">${esc(a.name)}</div><div class="sym">${esc(a.symbol)} · ${a.type === "index" ? "Indice" : a.type === "crypto" ? "Crypto" : (a.idx && a.idx.length ? a.idx.join(" · ") : a.region)}</div></div>
       <div style="display:flex;gap:6px;align-items:center">${own ? `<span class="badge own">En portefeuille</span>` : ""}<button class="star ${fav ? "on" : ""}" data-fav="${a.symbol}" title="Favori">${fav ? "⭐" : "☆"}</button></div>
     </div>
     <div class="asset-bottom">
@@ -360,7 +377,7 @@ function renderMarket() {
     if (filter === "index") return a.type === "index";
     if (filter === "crypto") return a.type === "crypto";
     if (filter === "fav") return S.favs.includes(a.symbol);
-    if (filter === "France" || filter === "USA") return a.region === filter && a.type === "stock";
+    if (filter === "CAC 40" || filter === "Dow Jones" || filter === "NASDAQ 100") return (a.idx || []).includes(filter);
     return true;
   });
   if (query) {
@@ -425,7 +442,8 @@ function renderTrophies() {
 let openSym = null, range = "1J", tr = { side: "buy", type: "market", mode: "eur" };
 
 function stats(a) {
-  const d = a.daily || [];
+  const d = (HIST[a.symbol] && HIST[a.symbol].daily) || [];
+  if (d.length < 2) return null;
   const ys = d.map((p) => p[1]);
   const rets = [];
   for (let i = 1; i < ys.length; i++) rets.push(Math.log(ys[i] / ys[i - 1]));
@@ -440,16 +458,18 @@ function openAsset(sym) {
   tr = { side: S.positions[sym] ? tr.side : "buy", type: "market", mode: "eur" };
   if (!S.positions[sym]) tr.side = "buy";
   $("#assetModal").hidden = false;
+  $("#assetModal .modal-card").scrollTop = 0;
   document.body.style.overflow = "hidden";
   renderDetail(true);
 }
 function closeAsset() { openSym = null; $("#assetModal").hidden = true; document.body.style.overflow = ""; }
 
 function seriesFor(a) {
-  const d = a.daily || [];
+  const h = HIST[a.symbol] || { intraday: [], daily: [] };
+  const d = h.daily;
   switch (range) {
     case "1J": return { pts: lastSession(a), base: a.prevClose, tf: (t) => hm(t), ht: (t) => hm(t) };
-    case "5J": return { pts: a.intraday, tf: (t) => new Date(t * 1000).toLocaleDateString("fr-FR", { weekday: "short" }) };
+    case "5J": return { pts: h.intraday, tf: (t) => new Date(t * 1000).toLocaleDateString("fr-FR", { weekday: "short" }) };
     case "1M": return { pts: d.slice(-22), ht: (t) => new Date(t * 1000).toLocaleDateString("fr-FR") };
     case "6M": return { pts: d.slice(-126), ht: (t) => new Date(t * 1000).toLocaleDateString("fr-FR") };
     default: return { pts: d, ht: (t) => new Date(t * 1000).toLocaleDateString("fr-FR") };
@@ -472,15 +492,20 @@ function renderDetail(full) {
           <div class="ranges" id="ranges">${["1J", "5J", "1M", "6M", "1A"].map((r) => `<button data-r="${r}" class="${r === range ? "active" : ""}">${r}</button>`).join("")}</div>
           <div id="chartArea" class="chart-box"></div>
           <div class="stats" id="dStats"></div>
-          <div class="about"><b>C'est quoi ?</b> ${esc(C.descriptions[a.symbol] || "")}${a.type === "index" ? `<div class="muted small" style="margin-top:6px">Dans le jeu, 1 point d'indice = 1 ${CUR_SYM[a.currency] || a.currency}. Dans la vraie vie, on achète un indice via un <span class="term" data-term="ETF">ETF</span>.</div>` : ""}</div>
+          <div class="about"><b>C'est quoi ?</b> ${esc(descOf(a))}${a.type === "index" ? `<div class="muted small" style="margin-top:6px">Dans le jeu, 1 point d'indice = 1 ${CUR_SYM[a.currency] || a.currency}. Dans la vraie vie, on achète un indice via un <span class="term" data-term="ETF">ETF</span>.</div>` : ""}</div>
         </div>
         <div class="trade" id="trade"></div>
-      </div>`;
+      </div>
+      <div id="members"></div>`;
+    renderMembers(a);
+    if (!HIST[a.symbol] || Date.now() - HIST[a.symbol].at > 120000) loadHist(a).then(() => { if (openSym === a.symbol) renderDetail(false); });
   }
   $("#dPrice").textContent = priceStr(a);
   $("#dChg").innerHTML = `<span class="chg ${sign(ch)}">${fmtP(ch)}</span> <span class="muted small">aujourd'hui · <i class="dot ${isOpen(a) ? "open" : "closed"}"></i>${openText(a)}</span>`;
   const s = seriesFor(a);
-  lineChart($("#chartArea"), s.pts, { base: s.base, fmt: (v) => fmtN(v, v < 10 ? 3 : v > 10000 ? 0 : 2), timeFmt: s.tf, hoverTime: s.ht });
+  if (!HIST[a.symbol] && range !== "1J") $("#chartArea").innerHTML = `<div class="empty"><div class="big">⏳</div>Chargement du graphique…</div>`;
+  else lineChart($("#chartArea"), s.pts, { base: s.base, fmt: (v) => fmtN(v, v < 10 ? 3 : v > 10000 ? 0 : 2), timeFmt: s.tf, hoverTime: s.ht });
+  if (!st) { $("#dStats").innerHTML = `<div class="stat" style="grid-column:1/-1"><div class="l">Statistiques</div><div class="v muted">${HIST[a.symbol]?.err ? "Historique indisponible pour l'instant." : "Chargement…"}</div></div>`; return full && renderTrade(); }
   $("#dStats").innerHTML = `
     <div class="stat"><div class="l"><span class="term" data-term="Clôture">Clôture de la veille</span></div><div class="v">${priceStr(a, a.prevClose)}</div></div>
     <div class="stat"><div class="l">Variation sur 1 an</div><div class="v ${sign(st.y1)}">${fmtP(st.y1)}</div></div>
@@ -490,6 +515,19 @@ function renderDetail(full) {
     <div class="stat"><div class="l">Prix en euros</div><div class="v">${fmtE(priceEUR(a))}</div></div>
     ${p ? `<div class="stat" style="grid-column:1/-1;background:rgba(124,92,255,.15)"><div class="l">Ta position</div><div class="v">${fmtQ(p.qty)} × · PRU ${fmtE(p.cost / p.qty)} · valeur ${fmtE(p.qty * priceEUR(a))} · <span class="${sign(p.qty * priceEUR(a) - p.cost)}">${plus(p.qty * priceEUR(a) - p.cost)}</span></div></div>` : ""}`;
   if (full) renderTrade();
+}
+
+function renderMembers(a) {
+  const box = $("#members");
+  const tag = INDEX_MEMBERS[a.symbol];
+  if (!box || !tag) return;
+  const list = D.assets.filter((x) => (x.idx || []).includes(tag)).sort((x, y) => dayChg(y) - dayChg(x));
+  if (!list.length) return;
+  const chip = (x) => `<button class="member" data-sym="${x.symbol}"><span>${esc(x.name)}</span><b class="${sign(dayChg(x))}">${fmtP(dayChg(x))}</b></button>`;
+  box.innerHTML = `<div class="about" style="margin-top:16px">
+    <div class="card-head" style="margin-bottom:8px"><h2>🧩 Les ${list.length} actions ${a.symbol === "^IXIC" ? "principales du NASDAQ (NASDAQ 100)" : "du " + tag}</h2><span class="muted small">clique sur une entreprise pour l'acheter</span></div>
+    <p class="muted small" style="margin-top:0">Un indice, c'est un panier d'entreprises. Tu peux acheter l'indice entier (c'est diversifié) ou choisir une seule de ces entreprises (c'est plus risqué).</p>
+    <div class="members">${list.map(chip).join("")}</div></div>`;
 }
 
 function renderTrade() {

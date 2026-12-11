@@ -1,0 +1,1725 @@
+[
+{
+"s": "^FCHI",
+"name": "CAC 40",
+"type": "index",
+"region": "France",
+"idx": [],
+"desc": "Les 40 plus grosses entreprises cotées à la Bourse de Paris. C'est le thermomètre de l'économie française."
+},
+{
+"s": "^GSPC",
+"name": "S&P 500",
+"type": "index",
+"region": "USA",
+"idx": [],
+"desc": "Les 500 plus grandes entreprises américaines. C'est l'indice le plus suivi au monde."
+},
+{
+"s": "^IXIC",
+"name": "NASDAQ Composite",
+"type": "index",
+"region": "USA",
+"idx": [],
+"desc": "Toutes les entreprises cotées sur le NASDAQ, la bourse américaine des valeurs technologiques."
+},
+{
+"s": "^NDX",
+"name": "NASDAQ 100",
+"type": "index",
+"region": "USA",
+"idx": [],
+"desc": "Les 100 plus grosses entreprises non financières du NASDAQ : Apple, Microsoft, Nvidia…"
+},
+{
+"s": "^DJI",
+"name": "Dow Jones",
+"type": "index",
+"region": "USA",
+"idx": [],
+"desc": "Le plus vieil indice américain (1896) : 30 grandes entreprises historiques des États-Unis."
+},
+{
+"s": "^GDAXI",
+"name": "DAX (Allemagne)",
+"type": "index",
+"region": "Europe",
+"idx": [],
+"desc": "Les 40 plus grandes entreprises allemandes (Siemens, SAP, Volkswagen…)."
+},
+{
+"s": "^STOXX50E",
+"name": "Euro Stoxx 50",
+"type": "index",
+"region": "Europe",
+"idx": [],
+"desc": "Les 50 plus grandes entreprises de la zone euro."
+},
+{
+"s": "^FTSE",
+"name": "FTSE 100 (Londres)",
+"type": "index",
+"region": "Europe",
+"idx": [],
+"desc": "Les 100 plus grosses entreprises cotées à Londres."
+},
+{
+"s": "^N225",
+"name": "Nikkei 225 (Japon)",
+"type": "index",
+"region": "Asie",
+"idx": [],
+"desc": "Les 225 grandes entreprises de la Bourse de Tokyo (Toyota, Sony, Nintendo…)."
+},
+{
+"s": "MC.PA",
+"name": "LVMH",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Numéro 1 mondial du luxe : Louis Vuitton, Dior, Moët & Chandon, Sephora…"
+},
+{
+"s": "TTE.PA",
+"name": "TotalEnergies",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Géant français du pétrole, du gaz et de plus en plus de l'électricité."
+},
+{
+"s": "OR.PA",
+"name": "L'Oréal",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Numéro 1 mondial des cosmétiques : L'Oréal Paris, Garnier, Maybelline, Lancôme…"
+},
+{
+"s": "RMS.PA",
+"name": "Hermès",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Maison de luxe française célèbre pour ses sacs Birkin et ses carrés de soie."
+},
+{
+"s": "AIR.PA",
+"name": "Airbus",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Constructeur européen d'avions, grand rival de l'américain Boeing."
+},
+{
+"s": "SAN.PA",
+"name": "Sanofi",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Grand laboratoire pharmaceutique français (médicaments, vaccins)."
+},
+{
+"s": "BNP.PA",
+"name": "BNP Paribas",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "La plus grande banque française et l'une des plus grandes d'Europe."
+},
+{
+"s": "SU.PA",
+"name": "Schneider Electric",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Spécialiste des équipements électriques et de la gestion de l'énergie."
+},
+{
+"s": "AI.PA",
+"name": "Air Liquide",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Leader mondial des gaz pour l'industrie et la santé (oxygène, hydrogène…)."
+},
+{
+"s": "SAF.PA",
+"name": "Safran",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Fabricant de moteurs d'avions et d'équipements aéronautiques."
+},
+{
+"s": "CS.PA",
+"name": "AXA",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Un des plus grands assureurs du monde (auto, habitation, santé, vie)."
+},
+{
+"s": "DG.PA",
+"name": "Vinci",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Géant du BTP et des concessions (autoroutes, aéroports)."
+},
+{
+"s": "EL.PA",
+"name": "EssilorLuxottica",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Numéro 1 mondial des lunettes : verres Essilor, montures Ray-Ban, Oakley."
+},
+{
+"s": "GLE.PA",
+"name": "Société Générale",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Grande banque française."
+},
+{
+"s": "ENGI.PA",
+"name": "Engie",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Grand groupe français de l'énergie : gaz, électricité, renouvelables."
+},
+{
+"s": "BN.PA",
+"name": "Danone",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Produits laitiers et eaux : Danone, Activia, Evian, Volvic, Alpro."
+},
+{
+"s": "LR.PA",
+"name": "Legrand",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Prises, interrupteurs et équipements électriques pour les bâtiments."
+},
+{
+"s": "SGO.PA",
+"name": "Saint-Gobain",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Matériaux de construction : vitrage, isolation, plâtre."
+},
+{
+"s": "STMPA.PA",
+"name": "STMicroelectronics",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Fabricant franco-italien de puces électroniques (voitures, smartphones)."
+},
+{
+"s": "ORA.PA",
+"name": "Orange",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Opérateur télécom historique français (mobile, box internet)."
+},
+{
+"s": "MT.AS",
+"name": "ArcelorMittal",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Numéro 2 mondial de l'acier."
+},
+{
+"s": "ML.PA",
+"name": "Michelin",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Fabricant français de pneus, aussi célèbre pour son guide des restaurants."
+},
+{
+"s": "PUB.PA",
+"name": "Publicis",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Un des plus grands groupes de publicité et de marketing du monde."
+},
+{
+"s": "HO.PA",
+"name": "Thales",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Électronique de défense, aérospatiale et cybersécurité."
+},
+{
+"s": "VIE.PA",
+"name": "Veolia",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Gestion de l'eau, des déchets et de l'énergie."
+},
+{
+"s": "KER.PA",
+"name": "Kering",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Groupe de luxe propriétaire de Gucci, Saint Laurent, Balenciaga."
+},
+{
+"s": "CAP.PA",
+"name": "Capgemini",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Services informatiques et conseil en technologies."
+},
+{
+"s": "ACA.PA",
+"name": "Crédit Agricole",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Grande banque française, très présente dans les régions."
+},
+{
+"s": "DSY.PA",
+"name": "Dassault Systèmes",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Logiciels de conception 3D utilisés pour créer avions, voitures…"
+},
+{
+"s": "RI.PA",
+"name": "Pernod Ricard",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Vins et spiritueux : Ricard, Absolut, Jameson, Havana Club."
+},
+{
+"s": "ENX.PA",
+"name": "Euronext",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "L'entreprise qui gère la Bourse de Paris… et d'autres bourses européennes !"
+},
+{
+"s": "CA.PA",
+"name": "Carrefour",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Géant français de la grande distribution (supermarchés)."
+},
+{
+"s": "URW.PA",
+"name": "Unibail-Rodamco-Westfield",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Propriétaire de grands centres commerciaux (Westfield, Les Quatre Temps)."
+},
+{
+"s": "BVI.PA",
+"name": "Bureau Veritas",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Contrôle et certification : vérifie que bâtiments et produits respectent les normes."
+},
+{
+"s": "EN.PA",
+"name": "Bouygues",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "BTP, télécoms (Bouygues Telecom) et médias (TF1)."
+},
+{
+"s": "ERF.PA",
+"name": "Eurofins Scientific",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Laboratoires d'analyses (alimentation, environnement, santé)."
+},
+{
+"s": "STLAP.PA",
+"name": "Stellantis",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Constructeur auto né de la fusion PSA–Fiat Chrysler (Peugeot, Citroën, Jeep, Fiat…)."
+},
+{
+"s": "AC.PA",
+"name": "Accor",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Groupe hôtelier : Ibis, Novotel, Mercure, Sofitel."
+},
+{
+"s": "FGR.PA",
+"name": "Eiffage",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Géant du BTP et des concessions autoroutières (APRR)."
+},
+{
+"s": "RNO.PA",
+"name": "Renault",
+"type": "stock",
+"region": "France",
+"idx": [
+"CAC 40"
+],
+"desc": "Constructeur automobile français (Renault, Dacia, Alpine)."
+},
+{
+"s": "UBI.PA",
+"name": "Ubisoft",
+"type": "stock",
+"region": "France",
+"idx": [],
+"desc": "Éditeur français de jeux vidéo (Assassin's Creed, Far Cry, Rayman…). Hors CAC 40."
+},
+{
+"s": "GS",
+"name": "Goldman Sachs",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Grande banque d'affaires de Wall Street."
+},
+{
+"s": "CAT",
+"name": "Caterpillar",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Engins de chantier jaunes (pelleteuses, bulldozers)."
+},
+{
+"s": "AMGN",
+"name": "Amgen",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones",
+"NASDAQ 100"
+],
+"desc": "Biotechnologie : médicaments contre le cancer, l'ostéoporose…"
+},
+{
+"s": "MSFT",
+"name": "Microsoft",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones",
+"NASDAQ 100"
+],
+"desc": "Windows, Office, Xbox, le cloud Azure et un gros investisseur dans l'IA."
+},
+{
+"s": "V",
+"name": "Visa",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Le réseau de cartes bancaires le plus utilisé au monde."
+},
+{
+"s": "TRV",
+"name": "Travelers",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Assureur américain (entreprises, maisons, voitures)."
+},
+{
+"s": "SHW",
+"name": "Sherwin-Williams",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Le plus grand fabricant de peinture des États-Unis."
+},
+{
+"s": "HD",
+"name": "Home Depot",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Grande chaîne américaine de magasins de bricolage."
+},
+{
+"s": "UNH",
+"name": "UnitedHealth",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Le plus grand assureur santé américain."
+},
+{
+"s": "AAPL",
+"name": "Apple",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones",
+"NASDAQ 100"
+],
+"desc": "iPhone, Mac, AirPods… L'une des entreprises les plus chères du monde."
+},
+{
+"s": "JPM",
+"name": "JPMorgan",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "La plus grande banque américaine."
+},
+{
+"s": "AXP",
+"name": "American Express",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Cartes de paiement haut de gamme et services financiers."
+},
+{
+"s": "MCD",
+"name": "McDonald's",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "La plus grande chaîne de fast-food du monde."
+},
+{
+"s": "IBM",
+"name": "IBM",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Pionnier de l'informatique, aujourd'hui spécialisé dans le cloud et l'IA pour entreprises."
+},
+{
+"s": "GOOGL",
+"name": "Alphabet (Google)",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones",
+"NASDAQ 100"
+],
+"desc": "Maison mère de Google, YouTube et Android."
+},
+{
+"s": "JNJ",
+"name": "Johnson & Johnson",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Médicaments et matériel médical."
+},
+{
+"s": "AMZN",
+"name": "Amazon",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones",
+"NASDAQ 100"
+],
+"desc": "Numéro 1 du commerce en ligne et du cloud (AWS), aussi Prime Video."
+},
+{
+"s": "HON",
+"name": "Honeywell",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones",
+"NASDAQ 100"
+],
+"desc": "Conglomérat industriel : automatisation, matériaux, équipements."
+},
+{
+"s": "CVX",
+"name": "Chevron",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Géant américain du pétrole et du gaz."
+},
+{
+"s": "MMM",
+"name": "3M",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Des milliers de produits : Post-it, Scotch, masques, matériaux."
+},
+{
+"s": "PG",
+"name": "Procter & Gamble",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Produits du quotidien : Pampers, Gillette, Ariel, Head & Shoulders."
+},
+{
+"s": "CRM",
+"name": "Salesforce",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Logiciels en ligne pour gérer les clients des entreprises."
+},
+{
+"s": "BA",
+"name": "Boeing",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Constructeur américain d'avions, rival d'Airbus."
+},
+{
+"s": "MRK",
+"name": "Merck & Co",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Grand laboratoire pharmaceutique (vaccins, cancer)."
+},
+{
+"s": "DIS",
+"name": "Disney",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Disney, Pixar, Marvel, Star Wars, parcs d'attractions et Disney+."
+},
+{
+"s": "NVDA",
+"name": "Nvidia",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones",
+"NASDAQ 100"
+],
+"desc": "Fabricant de puces graphiques, devenu incontournable pour l'intelligence artificielle."
+},
+{
+"s": "WMT",
+"name": "Walmart",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones",
+"NASDAQ 100"
+],
+"desc": "Le plus grand supermarché du monde."
+},
+{
+"s": "CSCO",
+"name": "Cisco",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones",
+"NASDAQ 100"
+],
+"desc": "Équipements réseau qui font marcher internet (routeurs, sécurité)."
+},
+{
+"s": "KO",
+"name": "Coca-Cola",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "La marque de soda la plus célèbre du monde. Action réputée stable."
+},
+{
+"s": "NKE",
+"name": "Nike",
+"type": "stock",
+"region": "USA",
+"idx": [
+"Dow Jones"
+],
+"desc": "Numéro 1 mondial des articles de sport."
+},
+{
+"s": "META",
+"name": "Meta (Facebook)",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Facebook, Instagram, WhatsApp et la réalité virtuelle (Quest)."
+},
+{
+"s": "SPCX",
+"name": "SpaceX",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "L'entreprise spatiale d'Elon Musk : fusées Falcon, Starship et internet Starlink."
+},
+{
+"s": "AVGO",
+"name": "Broadcom",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Puces pour réseaux et centres de données, et logiciels."
+},
+{
+"s": "TSLA",
+"name": "Tesla",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Voitures électriques, batteries et robots. Action très volatile !"
+},
+{
+"s": "MU",
+"name": "Micron",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Mémoires pour ordinateurs, smartphones et IA."
+},
+{
+"s": "AMD",
+"name": "AMD",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Fabricant de processeurs et de puces graphiques, rival d'Intel et Nvidia."
+},
+{
+"s": "ASML",
+"name": "ASML",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Entreprise néerlandaise qui fabrique les machines indispensables pour graver les puces."
+},
+{
+"s": "COST",
+"name": "Costco",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Grandes surfaces vendant en gros sur abonnement."
+},
+{
+"s": "PLTR",
+"name": "Palantir",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Logiciels d'analyse de données pour gouvernements et entreprises."
+},
+{
+"s": "PANW",
+"name": "Palo Alto Networks",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Cybersécurité : protège les réseaux des entreprises."
+},
+{
+"s": "INTC",
+"name": "Intel",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Fabricant historique de processeurs pour PC."
+},
+{
+"s": "TXN",
+"name": "Texas Instruments",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Puces électroniques… et les célèbres calculatrices TI."
+},
+{
+"s": "NFLX",
+"name": "Netflix",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Le géant du streaming vidéo."
+},
+{
+"s": "AMAT",
+"name": "Applied Materials",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Machines pour fabriquer des puces électroniques."
+},
+{
+"s": "CRWD",
+"name": "CrowdStrike",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Cybersécurité : antivirus nouvelle génération dans le cloud."
+},
+{
+"s": "LIN",
+"name": "Linde",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Gaz industriels, grand concurrent d'Air Liquide."
+},
+{
+"s": "LRCX",
+"name": "Lam Research",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Machines pour fabriquer des puces électroniques."
+},
+{
+"s": "GILD",
+"name": "Gilead Sciences",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Biotechnologie : traitements contre le VIH et les hépatites."
+},
+{
+"s": "SHOP",
+"name": "Shopify",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Plateforme canadienne pour créer sa boutique en ligne."
+},
+{
+"s": "KLAC",
+"name": "KLA",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Machines de contrôle qualité pour la fabrication de puces."
+},
+{
+"s": "PEP",
+"name": "PepsiCo",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Pepsi, mais aussi Lay's, Doritos et Tropicana."
+},
+{
+"s": "TMUS",
+"name": "T-Mobile US",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Opérateur mobile américain."
+},
+{
+"s": "ARM",
+"name": "Arm",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Conçoit l'architecture des processeurs de presque tous les smartphones."
+},
+{
+"s": "QCOM",
+"name": "Qualcomm",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Puces Snapdragon pour smartphones."
+},
+{
+"s": "ADI",
+"name": "Analog Devices",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Puces qui convertissent les signaux réels (son, température) en numérique."
+},
+{
+"s": "APP",
+"name": "AppLovin",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Publicité dans les applications et jeux mobiles."
+},
+{
+"s": "ISRG",
+"name": "Intuitive Surgical",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Robots chirurgicaux da Vinci."
+},
+{
+"s": "MRVL",
+"name": "Marvell",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Puces pour centres de données et réseaux."
+},
+{
+"s": "VRTX",
+"name": "Vertex Pharmaceuticals",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Biotechnologie : traitements contre la mucoviscidose."
+},
+{
+"s": "PDD",
+"name": "PDD (Temu)",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Groupe chinois propriétaire de Temu et Pinduoduo."
+},
+{
+"s": "FTNT",
+"name": "Fortinet",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Cybersécurité : pare-feux pour entreprises."
+},
+{
+"s": "ADP",
+"name": "ADP",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Gestion des fiches de paie pour les entreprises."
+},
+{
+"s": "SBUX",
+"name": "Starbucks",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Chaîne de cafés présente partout dans le monde."
+},
+{
+"s": "BKNG",
+"name": "Booking Holdings",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Réservation de voyages : Booking.com, Kayak."
+},
+{
+"s": "STX",
+"name": "Seagate",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Disques durs pour stocker des données."
+},
+{
+"s": "WDC",
+"name": "Western Digital",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Disques durs et stockage de données."
+},
+{
+"s": "ABNB",
+"name": "Airbnb",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Location de logements entre particuliers."
+},
+{
+"s": "MAR",
+"name": "Marriott",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Le plus grand groupe hôtelier du monde."
+},
+{
+"s": "REGN",
+"name": "Regeneron",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Biotechnologie : médicaments contre les maladies des yeux, l'asthme…"
+},
+{
+"s": "SNDK",
+"name": "SanDisk",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Cartes mémoire, clés USB et SSD."
+},
+{
+"s": "MRNA",
+"name": "Moderna",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Biotechnologie : vaccins à ARN messager (dont celui contre le Covid)."
+},
+{
+"s": "CMCSA",
+"name": "Comcast",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Câble, internet et médias (NBC, Universal)."
+},
+{
+"s": "CSX",
+"name": "CSX",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Transport de marchandises par train aux États-Unis."
+},
+{
+"s": "CTAS",
+"name": "Cintas",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Uniformes et fournitures pour entreprises."
+},
+{
+"s": "MNST",
+"name": "Monster Beverage",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Boissons énergisantes Monster."
+},
+{
+"s": "SNPS",
+"name": "Synopsys",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Logiciels pour concevoir des puces électroniques."
+},
+{
+"s": "MDLZ",
+"name": "Mondelez",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Biscuits et chocolats : Oreo, Milka, LU, Côte d'Or."
+},
+{
+"s": "CDNS",
+"name": "Cadence Design",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Logiciels pour concevoir des puces électroniques."
+},
+{
+"s": "CEG",
+"name": "Constellation Energy",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Le plus grand producteur d'électricité nucléaire des États-Unis."
+},
+{
+"s": "ADBE",
+"name": "Adobe",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Photoshop, Premiere Pro, Acrobat (PDF)."
+},
+{
+"s": "DASH",
+"name": "DoorDash",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Livraison de repas à domicile."
+},
+{
+"s": "MELI",
+"name": "MercadoLibre",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Le « Amazon » de l'Amérique latine."
+},
+{
+"s": "INTU",
+"name": "Intuit",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Logiciels de comptabilité et d'impôts (TurboTax)."
+},
+{
+"s": "ORLY",
+"name": "O'Reilly Automotive",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Magasins de pièces auto."
+},
+{
+"s": "AEP",
+"name": "American Electric Power",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Fournisseur d'électricité américain."
+},
+{
+"s": "MPWR",
+"name": "Monolithic Power",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Puces de gestion de l'énergie électronique."
+},
+{
+"s": "NXPI",
+"name": "NXP Semiconductors",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Puces pour voitures et paiement sans contact."
+},
+{
+"s": "ROST",
+"name": "Ross Stores",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Magasins de vêtements à prix réduits."
+},
+{
+"s": "DDOG",
+"name": "Datadog",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Surveillance des applications et serveurs dans le cloud."
+},
+{
+"s": "FAST",
+"name": "Fastenal",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Vis, boulons et fournitures industrielles."
+},
+{
+"s": "PCAR",
+"name": "Paccar",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Camions (Kenworth, Peterbilt, DAF)."
+},
+{
+"s": "IDXX",
+"name": "Idexx",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Tests de diagnostic pour vétérinaires."
+},
+{
+"s": "CCEP",
+"name": "Coca-Cola Europacific",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Embouteille et distribue Coca-Cola en Europe."
+},
+{
+"s": "HONA",
+"name": "Honeywell Aerospace",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Équipements pour avions, séparé de Honeywell."
+},
+{
+"s": "LITE",
+"name": "Lumentum",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Composants optiques et lasers pour les réseaux."
+},
+{
+"s": "XEL",
+"name": "Xcel Energy",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Fournisseur d'électricité et de gaz américain."
+},
+{
+"s": "ADSK",
+"name": "Autodesk",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Logiciels de dessin et de conception (AutoCAD)."
+},
+{
+"s": "FANG",
+"name": "Diamondback Energy",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Producteur de pétrole au Texas."
+},
+{
+"s": "KDP",
+"name": "Keurig Dr Pepper",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Boissons (Dr Pepper, 7UP) et machines à café Keurig."
+},
+{
+"s": "ROP",
+"name": "Roper Technologies",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Logiciels et instruments pour des secteurs spécialisés."
+},
+{
+"s": "BKR",
+"name": "Baker Hughes",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Équipements et services pour l'industrie pétrolière."
+},
+{
+"s": "PYPL",
+"name": "PayPal",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Paiement en ligne (PayPal, Venmo)."
+},
+{
+"s": "TRI",
+"name": "Thomson Reuters",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Informations professionnelles et agence de presse Reuters."
+},
+{
+"s": "EXC",
+"name": "Exelon",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Fournisseur d'électricité américain."
+},
+{
+"s": "FER",
+"name": "Ferrovial",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Groupe espagnol de construction et d'autoroutes."
+},
+{
+"s": "TTWO",
+"name": "Take-Two",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Éditeur de jeux vidéo : GTA, Red Dead Redemption, NBA 2K."
+},
+{
+"s": "PAYX",
+"name": "Paychex",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Gestion de la paie pour petites entreprises."
+},
+{
+"s": "WDAY",
+"name": "Workday",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Logiciels de ressources humaines et de finance."
+},
+{
+"s": "RKLB",
+"name": "Rocket Lab",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Petites fusées et satellites."
+},
+{
+"s": "GEHC",
+"name": "GE HealthCare",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Imagerie médicale (IRM, scanners, échographie)."
+},
+{
+"s": "TER",
+"name": "Teradyne",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Machines qui testent les puces électroniques."
+},
+{
+"s": "ODFL",
+"name": "Old Dominion Freight",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Transport routier de marchandises."
+},
+{
+"s": "MCHP",
+"name": "Microchip",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Microcontrôleurs : les petites puces dans les objets du quotidien."
+},
+{
+"s": "AXON",
+"name": "Axon",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Tasers et caméras portées par la police."
+},
+{
+"s": "ALAB",
+"name": "Astera Labs",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Puces de connexion pour les serveurs d'IA."
+},
+{
+"s": "CPRT",
+"name": "Copart",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Ventes aux enchères de voitures d'occasion et accidentées."
+},
+{
+"s": "DXCM",
+"name": "DexCom",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Capteurs de glycémie pour les diabétiques."
+},
+{
+"s": "MSTR",
+"name": "Strategy",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Entreprise de logiciels qui détient une énorme quantité de Bitcoin."
+},
+{
+"s": "NBIS",
+"name": "Nebius",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Cloud pour l'intelligence artificielle."
+},
+{
+"s": "CRWV",
+"name": "CoreWeave",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Cloud spécialisé dans l'IA (location de puces Nvidia)."
+},
+{
+"s": "ALNY",
+"name": "Alnylam",
+"type": "stock",
+"region": "USA",
+"idx": [
+"NASDAQ 100"
+],
+"desc": "Biotechnologie : médicaments à ARN."
+},
+{
+"s": "BTC-EUR",
+"name": "Bitcoin",
+"type": "crypto",
+"region": "Crypto",
+"idx": [],
+"desc": "La première et la plus grosse crypto-monnaie. Très volatile, s'échange 24h/24 et 7j/7."
+},
+{
+"s": "ETH-EUR",
+"name": "Ethereum",
+"type": "crypto",
+"region": "Crypto",
+"idx": [],
+"desc": "Deuxième crypto-monnaie, base de nombreuses applications (NFT, finance décentralisée)."
+},
+{
+"s": "SOL-EUR",
+"name": "Solana",
+"type": "crypto",
+"region": "Crypto",
+"idx": [],
+"desc": "Crypto-monnaie rapide et populaire. Encore plus risquée que le Bitcoin."
+}
+]
