@@ -655,8 +655,10 @@ document.addEventListener("mouseout", (e) => { if (e.target.closest(".term")) ti
 function toast(msg, kind = "") {
   const t = document.createElement("div");
   t.className = "toast " + kind; t.textContent = msg;
-  $("#toasts").appendChild(t);
-  setTimeout(() => t.remove(), 5000);
+  const box = $("#toasts");
+  box.appendChild(t);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => t.remove(), 4000);
 }
 
 // ---------- Navigation & événements ----------

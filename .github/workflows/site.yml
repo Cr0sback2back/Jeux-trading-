@@ -24,16 +24,18 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: 20
+          python-version: "3.12"
+      - name: Installer yfinance
+        run: pip install --quiet "yfinance>=0.2.54"
       - name: Copier le site
         run: cp -r site _site
       - name: Récupérer les prix des marchés
-        run: node scripts/fetch-prices.mjs _site/data/prices.json
+        run: python scripts/fetch_prices.py _site/data/prices.json
       - name: Vérifier le fichier de prix
         run: |
-          node -e "const d=require('./_site/data/prices.json'); console.log(d.assets.length+' actifs, échecs: '+d.failed.join(',')); for (const a of d.assets.slice(0,5)) console.log(a.symbol, a.price, a.currency, a.open)"
+          python -c "import json; d=json.load(open('_site/data/prices.json')); print(len(d['assets']), 'actifs, échecs:', d['failed'], d['fx']); [print(a['symbol'], a['price'], a['prevClose'], a['currency'], a['open'], len(a['intraday']), len(a['daily'])) for a in d['assets']]"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
