@@ -81,7 +81,7 @@ CONTENT.lessons = [
 <li><b>NASDAQ</b> : la bourse des entreprises technologiques (Apple, Nvidia, Microsoft…).</li>
 </ul>
 <p>Quand on entend « le CAC 40 a pris 1 % aujourd'hui », ça veut dire qu'en moyenne, les grandes entreprises françaises ont gagné 1 % de valeur.</p>
-<p>Dans la vraie vie, on peut « acheter un indice » grâce à un <span class="term" data-term="ETF">ETF</span>, un produit qui copie l'indice. Dans ce jeu, tu peux acheter directement les indices : 1 point d'indice = 1 € (ou 1 $).</p>`,
+<p>Dans la vraie vie, on peut « acheter un indice » grâce à un <span class="term" data-term="ETF">ETF</span>, un produit qui copie l'indice. Dans ce jeu, tu peux acheter directement les indices (1 point d'indice = 1 € ou 1 $), <b>ou chacune des entreprises qui les composent</b> : les 40 du CAC 40, les 30 du Dow Jones et les 100 du NASDAQ 100. Ouvre la fiche d'un indice pour voir sa composition.</p>`,
     key: "Un indice mesure l'évolution d'un groupe d'entreprises. Acheter un indice = se diversifier d'un coup.",
   },
   {

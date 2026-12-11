@@ -7,7 +7,7 @@ CAC 40, NASDAQ, Dow Jones, S&P 500, DAX, actions françaises et américaines, cr
 
 ## Ce qu'il y a dans le jeu
 
-- 🌍 **Marchés** : 9 indices, 18 actions du CAC 40, 13 actions américaines, 3 cryptos, avec graphiques (1 jour → 1 an).
+- 🌍 **Marchés** : 9 indices, toutes les actions du CAC 40 (40), du Dow Jones (30) et du NASDAQ 100 (100), Ubisoft et 3 cryptos, avec graphiques (1 jour → 1 an).
 - 💼 **Portefeuille** : valeur totale, gains et pertes, courbe d'évolution, répartition et conseils de diversification.
 - 📝 **Ordres** : au marché, à cours limité et stop-loss, comme chez un vrai courtier. Historique complet.
 - 🎓 **Apprendre** : 13 leçons courtes, un quiz de 15 questions, un lexique et un simulateur d'intérêts composés.

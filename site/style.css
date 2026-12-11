@@ -5,6 +5,7 @@
   --shadow:0 10px 30px rgba(0,0,0,.35);
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5}
 body{background:radial-gradient(1200px 600px at 10% -10%,rgba(124,92,255,.18),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgba(34,211,238,.12),transparent 60%),var(--bg);min-height:100vh;padding-bottom:80px}
 button,input,select{font:inherit;color:inherit}
@@ -46,6 +47,7 @@ main{max-width:1200px;margin:0 auto;padding:16px 24px}
 .btn.primary{background:linear-gradient(135deg,var(--accent),#5b8cff);color:#fff}
 .btn.ghost{background:transparent;border:1px solid var(--line)}
 .btn.buy{background:var(--up);color:#04210f}
+.btn.soft{opacity:.55}
 .btn.sell{background:var(--down);color:#fff}
 .btn.danger{background:rgba(244,63,94,.15);color:var(--down);border:1px solid rgba(244,63,94,.4)}
 .btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
@@ -116,6 +118,9 @@ tr.click{cursor:pointer} tr.click:hover td{background:rgba(124,92,255,.07)}
 .ranges button{background:none;border:1px solid transparent;border-radius:8px;padding:4px 10px;cursor:pointer;color:var(--muted);font-weight:600}
 .ranges button.active{border-color:var(--line);background:var(--card2);color:var(--text)}
 
+.members{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;max-height:320px;overflow:auto}
+.member{display:flex;justify-content:space-between;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 10px;cursor:pointer;font-size:.85rem;text-align:left}
+.member:hover{border-color:var(--accent)}
 .alloc{display:flex;flex-direction:column;align-items:center;gap:12px}
 .legend{width:100%;display:flex;flex-direction:column;gap:6px;font-size:.88rem}
 .legend div{display:flex;justify-content:space-between;gap:8px}
@@ -141,6 +146,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:rgba(124,92,255,.07)}
 
 .trade{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:12px;padding:4px;margin-bottom:12px}
+.seg button.na{opacity:.45}
 .seg button{border:0;background:none;padding:8px;border-radius:9px;cursor:pointer;font-weight:700;color:var(--muted)}
 .seg button.active.buy{background:var(--up);color:#04210f}
 .seg button.active.sell{background:var(--down);color:#fff}
@@ -204,7 +210,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:rgba(124,92,255,.07)}
 .disclaimer{color:var(--muted);font-size:.8rem;text-align:center;margin:20px 0}
 
 /* Toasts */
-.toasts{position:fixed;bottom:20px;right:20px;z-index:200;display:flex;flex-direction:column;gap:8px}
+.toasts{position:fixed;bottom:20px;right:20px;z-index:200;pointer-events:none;display:flex;flex-direction:column;gap:8px}
 .toast{background:var(--card2);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:12px 16px;box-shadow:var(--shadow);max-width:340px;animation:slide .25s ease}
 .toast.ok{border-left-color:var(--up)} .toast.err{border-left-color:var(--down)} .toast.gold{border-left-color:var(--warn)}
 @keyframes slide{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
