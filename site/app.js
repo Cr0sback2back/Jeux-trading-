@@ -78,6 +78,8 @@ async function loadData(first) {
     D = await r.json();
     BY = Object.fromEntries(D.assets.map((a) => [a.symbol, a]));
     loadError = null;
+    if (!S.refs) S.refs = {};
+    for (const r of ["^FCHI", "^GSPC"]) if (!S.refs[r] && BY[r]) S.refs[r] = BY[r].price;
     processOrders();
     snapshot();
     checkTrophies();
@@ -182,14 +184,16 @@ const TROPHIES = [
   { id: "plus5", ic: "📈", t: "+5 %", d: "Portefeuille en hausse de 5 %" },
   { id: "plus10", ic: "🔥", t: "+10 %", d: "Portefeuille en hausse de 10 %" },
   { id: "plus25", ic: "👑", t: "+25 %", d: "Portefeuille en hausse de 25 %" },
+  { id: "beat", ic: "🏁", t: "Plus fort que le marché", d: "Faire mieux que le CAC 40 et le S&P 500 après 3 jours de jeu" },
   { id: "patient", ic: "🌱", t: "Patient", d: "Garder une position 7 jours" },
   { id: "student", ic: "📚", t: "Bon élève", d: "Terminer 5 leçons" },
   { id: "graduate", ic: "🎓", t: "Diplômé", d: "Terminer toutes les leçons" },
+  { id: "streak3", ic: "🔥", t: "Régulier", d: "Réussir la question du jour 3 jours de suite" },
   { id: "quiz80", ic: "✅", t: "Quiz réussi", d: "Avoir au moins 12/15 au quiz" },
   { id: "quiz100", ic: "🧠", t: "Sans faute", d: "Avoir 15/15 au quiz" },
 ];
 function checkTrophies() {
-  const got = (id) => { if (!S.trophies[id]) { S.trophies[id] = Date.now(); const tr = TROPHIES.find((x) => x.id === id); toast(`🏆 Trophée débloqué : ${tr.ic} ${tr.t}`, "gold"); } };
+  const got = (id) => { if (!S.trophies[id]) { S.trophies[id] = Date.now(); const tr = TROPHIES.find((x) => x.id === id); toast(`🏆 Trophée débloqué : ${tr.ic} ${tr.t}`, "gold"); confetti(); } };
   const h = S.history;
   if (h.some((x) => x.side === "buy")) got("first_buy");
   if (h.some((x) => x.side === "sell")) got("first_sell");
@@ -209,9 +213,14 @@ function checkTrophies() {
     if (perf >= 0.10) got("plus10");
     if (perf >= 0.25) got("plus25");
   }
+  if (D && S.refs && S.history.length && Date.now() - S.created > 3 * 864e5) {
+    const me = totalValue() / S.start - 1;
+    if (["^FCHI", "^GSPC"].every((r) => S.refs[r] && BY[r] && me > BY[r].price / S.refs[r] - 1)) got("beat");
+  }
   if (Object.values(S.positions).some((p) => Date.now() - (p.since || Date.now()) > 7 * 864e5)) got("patient");
   if (S.lessons.length >= 5) got("student");
   if (S.lessons.length >= C.lessons.length) got("graduate");
+  if ((S.qstreak || 0) >= 3) got("streak3");
   if (S.quizBest >= 12) got("quiz80");
   if (S.quizBest >= C.quiz.length) got("quiz100");
   save();
@@ -373,6 +382,13 @@ function renderMarket() {
     const ch = dayChg(a);
     return `<div class="idx" data-sym="${a.symbol}"><div class="n">${esc(a.name)}</div><div class="p">${priceStr(a)}</div><div class="${sign(ch)} small"><b>${fmtP(ch)}</b></div>${sparkline(lastSession(a), 60, 26, a.prevClose)}</div>`;
   }).join("");
+  const stocks = D.assets.filter((a) => a.type === "stock" && a.prevClose);
+  const ups = [...stocks].sort((a, b) => dayChg(b) - dayChg(a)).slice(0, 5);
+  const downs = [...stocks].sort((a, b) => dayChg(a) - dayChg(b)).slice(0, 5);
+  const mv = (a) => `<button class="member" data-sym="${a.symbol}"><span>${esc(a.name)}</span><b class="${sign(dayChg(a))}">${fmtP(dayChg(a))}</b></button>`;
+  $("#movers").innerHTML = `<div class="card"><div class="card-head"><h2>🚀 Plus fortes hausses du jour</h2></div><div class="mv-list">${ups.map(mv).join("")}</div></div>
+    <div class="card"><div class="card-head"><h2>📉 Plus fortes baisses du jour</h2></div><div class="mv-list">${downs.map(mv).join("")}</div></div>
+    <div class="card qday" id="qday">${qdayHtml()}</div>`;
   let list = D.assets.filter((a) => {
     if (filter === "index") return a.type === "index";
     if (filter === "crypto") return a.type === "crypto";
@@ -391,8 +407,32 @@ function renderMarket() {
     `<div class="empty"><div class="big">🔎</div>${filter === "fav" ? "Aucun favori. Clique sur ☆ pour en ajouter." : "Aucun résultat."}</div>`;
 }
 
+function benchHtml(v) {
+  const me = v / S.start - 1;
+  const rows = [["Toi", me, true]];
+  for (const [sym, n] of [["^FCHI", "CAC 40"], ["^GSPC", "S&P 500"]]) if (S.refs?.[sym] && BY[sym]) rows.push([n, BY[sym].price / S.refs[sym] - 1]);
+  const max = Math.max(0.02, ...rows.map((r) => Math.abs(r[1])));
+  const beat = rows.length > 1 && rows.slice(1).every((r) => me > r[1]);
+  const days = Math.floor((Date.now() - S.created) / 864e5);
+  return `<div class="card bench"><div class="card-head"><h2>🏁 Est-ce que tu bats le marché ?</h2><span class="muted small">depuis le début de ta partie (${days ? days + " jour" + (days > 1 ? "s" : "") : "aujourd'hui"})</span></div>
+    ${rows.map(([n, p, mine]) => `<div class="bench-row ${mine ? "me" : ""}"><span>${n}</span><div class="bench-bar"><i class="${p >= 0 ? "pos" : "neg"}" style="width:${Math.abs(p) / max * 50}%"></i></div><b class="${sign(p)}">${fmtP(p)}</b></div>`).join("")}
+    <p class="muted small" style="margin-bottom:0">${!S.history.length ? "Achète tes premiers actifs pour entrer dans la course !" : beat ? "🎉 Pour l'instant, tu fais mieux que le marché. Sur la durée, même la plupart des professionnels n'y arrivent pas !" : "Le marché fait mieux que toi pour l'instant. Normal : battre un indice est très difficile, c'est pour ça que beaucoup d'investisseurs achètent simplement l'indice."}</p></div>`;
+}
+
+// Question du jour : une question du quiz différente chaque jour
+function qdayIndex() { const d = new Date(); return (d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate()) % C.quiz.length; }
+function qdayHtml() {
+  const today = new Date().toDateString(), q = C.quiz[qdayIndex()];
+  const done = S.qday && S.qday.date === today;
+  return `<div class="card-head"><h2>❓ Question du jour</h2>${S.qstreak ? `<span class="small">🔥 ${S.qstreak} jour${S.qstreak > 1 ? "s" : ""} de suite</span>` : ""}</div>
+    <div style="font-weight:600;margin-bottom:8px">${q.q}</div>
+    <div class="answers small-ans">${q.a.map((t, i) => `<button data-qday="${i}" ${done ? "disabled" : ""} class="${done ? (i === q.c ? "ok" : i === S.qday.pick ? "ko" : "") : ""}">${t}</button>`).join("")}</div>
+    ${done ? `<div class="help">${S.qday.pick === q.c ? "✅ Bravo !" : "❌ Raté."} ${q.e} Reviens demain pour une nouvelle question.</div>` : ""}`;
+}
+
 function renderPortfolio() {
   const hv = holdingsValue(), v = S.cash + hv, perf = v - S.start;
+  $("#bench").innerHTML = D ? benchHtml(v) : "";
   const latent = Object.entries(S.positions).reduce((s, [sym, p]) => s + (BY[sym] ? p.qty * priceEUR(BY[sym]) - p.cost : 0), 0);
   $("#kpis").innerHTML = `
     <div class="kpi main"><div class="l">Valeur totale</div><div class="v">${fmtE(v)}</div><div class="${sign(perf)}"><b>${plus(perf)} (${fmtP(perf / S.start)})</b> depuis le début</div></div>
@@ -576,7 +616,9 @@ function updateSummary() {
     <div><span>Quantité</span><b>${fmtQ(o.qty)}</b></div>
     <div><span>Prix ${tr.type === "market" ? "actuel" : "visé"} (en €)</span><span>${fmtE(o.refEUR)}</span></div>
     <div><span><span class="term" data-term="Frais de courtage">Frais</span></span><span>${fmtE(o.fee)}</span></div>
-    <div class="total"><span>${tr.side === "buy" ? "Total à payer" : "Tu recevras"}</span><span>${fmtE(total)}</span></div>${warn}`;
+    <div class="total"><span>${tr.side === "buy" ? "Total à payer" : "Tu recevras"}</span><span>${fmtE(total)}</span></div>${warn}
+    ${tr.side === "buy" && o.qty > 0 ? `<div class="risk">🎲 Si le prix <b class="up">monte de 10 %</b> : <b class="up">+${fmtE(o.gross * 0.1)}</b> · s'il <b class="down">baisse de 10 %</b> : <b class="down">−${fmtE(o.gross * 0.1)}</b><br>Ça représenterait <b>${fmtN((o.gross / totalValue()) * 100, 0)} %</b> de ton portefeuille${o.gross / totalValue() > 0.3 ? " : c'est beaucoup sur un seul actif ⚠️" : "."}</div>` : ""}
+    ${tr.side === "sell" && o.qty > 0 && o.p ? (() => { const g = o.gross - o.fee - (o.p.cost / o.p.qty) * o.qty; return `<div class="risk">Résultat de cette vente : <b class="${sign(g)}">${plus(g)}</b> ${g >= 0 ? "de plus-value 🎉" : "de moins-value"}</div>`; })() : ""}`;
   $("#go").classList.toggle("soft", !(o.qty > 0) || !!warn);
   return warn;
 }
@@ -693,6 +735,24 @@ function showTip(el) {
 document.addEventListener("mouseover", (e) => { const t = e.target.closest(".term"); if (t) showTip(t); });
 document.addEventListener("mouseout", (e) => { if (e.target.closest(".term")) tip.hidden = true; });
 
+function confetti() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const box = document.createElement("div");
+  box.className = "confetti";
+  const colors = ["#7c5cff", "#22d3ee", "#22c55e", "#f59e0b", "#f43f5e"];
+  for (let i = 0; i < 60; i++) {
+    const p = document.createElement("i");
+    p.style.left = Math.random() * 100 + "vw";
+    p.style.background = colors[i % colors.length];
+    p.style.animationDelay = Math.random() * 0.4 + "s";
+    p.style.animationDuration = 1.6 + Math.random() * 1.2 + "s";
+    p.style.transform = `rotate(${Math.random() * 360}deg)`;
+    box.appendChild(p);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3500);
+}
+
 function toast(msg, kind = "") {
   const t = document.createElement("div");
   t.className = "toast " + kind; t.textContent = msg;
@@ -752,13 +812,41 @@ document.addEventListener("click", (e) => {
     renderLearn(); return window.scrollTo({ top: 0 });
   }
   if (c("[data-quiz-start]")) { quiz = { i: 0, score: 0, qs: [...C.quiz].sort(() => Math.random() - 0.5) }; return renderQuiz(); }
+  if ((el = c("[data-qday]"))) {
+    const today = new Date().toDateString(), q = C.quiz[qdayIndex()], pick = +el.dataset.qday;
+    if (S.qday?.date === today) return;
+    const yest = new Date(Date.now() - 864e5).toDateString();
+    S.qstreak = pick === q.c ? (S.qday?.date === yest && S.qday.ok ? (S.qstreak || 0) + 1 : 1) : 0;
+    S.qday = { date: today, pick, ok: pick === q.c };
+    save(); if (pick === q.c) confetti(); checkTrophies();
+    return ($("#qday").innerHTML = qdayHtml());
+  }
   if ((el = c("[data-ans]"))) return answerQuiz(+el.dataset.ans);
   if (c("[data-quiz-next]")) { quiz.i++; return renderQuiz(); }
+  if (t.id === "exportBtn") {
+    const code = btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+    $("#saveCode").value = code; $("#saveCode").hidden = false; $("#saveCode").select();
+    navigator.clipboard?.writeText(code).then(() => toast("📋 Code copié ! Colle-le sur ton autre appareil.", "ok"), () => toast("Sélectionne le code et copie-le.", "ok"));
+    return;
+  }
+  if (t.id === "importBtn") {
+    const code = prompt("Colle ici ton code de sauvegarde :");
+    if (!code) return;
+    try {
+      const obj = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+      if (typeof obj.cash !== "number" || !obj.positions) throw new Error();
+      if (!confirm("Remplacer ta partie actuelle par celle du code ?")) return;
+      S = Object.assign(newState(obj.start || 10000), obj); save(); toast("✅ Partie chargée !", "ok"); renderAll();
+    } catch { toast("❌ Ce code de sauvegarde n'est pas valide.", "err"); }
+    return;
+  }
   if (t.id === "resetBtn") {
     const amt = +$("#resetAmount").value;
     if (confirm(`Tout effacer et recommencer avec ${fmtE(amt)} ? (tes leçons et ton quiz sont conservés)`)) {
       const keep = { lessons: S.lessons, quizBest: S.quizBest, favs: S.favs, settings: S.settings, welcomeClosed: true };
-      S = Object.assign(newState(amt), keep); snapshot(); save(); toast("Nouvelle partie lancée !", "ok"); renderAll();
+      S = Object.assign(newState(amt), keep);
+      S.refs = {}; for (const r of ["^FCHI", "^GSPC"]) if (BY[r]) S.refs[r] = BY[r].price;
+      snapshot(); save(); toast("Nouvelle partie lancée !", "ok"); renderAll();
     }
   }
 });

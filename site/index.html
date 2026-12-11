@@ -11,6 +11,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="style.css" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icon.svg" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="BourseLab" />
 </head>
 <body>
 <header class="topbar">
@@ -70,12 +74,14 @@
       </div>
     </div>
     <div class="tip card" id="tip"></div>
+    <div class="movers" id="movers"></div>
     <div class="grid" id="assetGrid"></div>
   </section>
 
   <!-- PORTEFEUILLE -->
   <section id="view-portefeuille" class="view">
     <div class="kpis" id="kpis"></div>
+    <div id="bench"></div>
     <div class="two-col">
       <div class="card">
         <div class="card-head"><h2>Évolution de ton portefeuille</h2><span class="muted small">enregistrée à chaque visite</span></div>
@@ -138,7 +144,10 @@
           <span>€</span>
           <button class="btn danger" id="resetBtn">Recommencer à zéro</button>
         </div>
-        <p class="muted small">Ta partie est sauvegardée dans ce navigateur (sur cet appareil uniquement).</p>
+        <p class="muted small">Ta partie est sauvegardée dans ce navigateur (sur cet appareil uniquement). Pour jouer sur un autre appareil, copie ton code de sauvegarde puis colle-le là-bas.</p>
+        <div class="reset-row"><button class="btn ghost" id="exportBtn">📋 Copier mon code de sauvegarde</button><button class="btn ghost" id="importBtn">📥 Charger un code</button></div>
+        <textarea id="saveCode" hidden readonly rows="3"></textarea>
+        <p class="muted small">📱 Astuce : sur téléphone, utilise « Ajouter à l'écran d'accueil » dans le menu du navigateur pour avoir BourseLab comme une vraie appli.</p>
       </div>
     </div>
     <p class="disclaimer">BourseLab est un jeu éducatif. Aucun argent réel n'est utilisé et rien ici n'est un conseil en investissement. Prix fournis par Yahoo Finance, avec un léger retard.</p>
@@ -159,5 +168,6 @@
 
 <script src="content.js"></script>
 <script src="app.js"></script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>
