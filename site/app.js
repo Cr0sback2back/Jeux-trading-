@@ -1,0 +1,735 @@
+/* BourseLab — jeu de trading virtuel. Tout tourne dans le navigateur. */
+(() => {
+"use strict";
+
+// ---------- Utilitaires ----------
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const C = window.CONTENT;
+const eur = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+const fmtE = (v) => eur.format(v || 0);
+const fmtN = (v, d = 2) => (v ?? 0).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtQ = (q) => (+q).toLocaleString("fr-FR", { maximumFractionDigits: 4 });
+const fmtP = (v) => (v > 0 ? "+" : "") + fmtN(v * 100) + " %";
+const sign = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
+const plus = (v) => (v > 0 ? "+" : "") + fmtE(v);
+const CUR_SYM = { EUR: "€", USD: "$", GBP: "£", JPY: "¥" };
+const nowS = () => Date.now() / 1000;
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ---------- Sauvegarde ----------
+const KEY = "boursolab.v1";
+const newState = (cash) => ({
+  v: 1, start: cash, cash, positions: {}, orders: [], history: [], snaps: [],
+  lessons: [], quizBest: 0, trophies: {}, favs: [], settings: { fees: true },
+  welcomeClosed: false, created: Date.now(), realized: 0, fees: 0,
+});
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)) || newState(10000); } catch { S = newState(10000); }
+S = Object.assign(newState(S.start || 10000), S);
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+
+// ---------- Données de marché ----------
+let D = null; // contenu de prices.json
+let BY = {};  // symbole -> actif
+let loadError = null;
+
+const toEUR = (v, cur) => v / ((D && D.fx && D.fx[cur]) || 1);
+const priceEUR = (a) => toEUR(a.price, a.currency);
+const dayChg = (a) => (a.prevClose ? (a.price - a.prevClose) / a.prevClose : 0);
+
+function isOpen(a) {
+  if (a.type === "crypto") return true;
+  if (!a.open) return false;
+  const n = nowS();
+  return n >= a.open.start && n <= a.open.end;
+}
+function nextOpen(a) {
+  if (!a.open) return null;
+  let s = a.open.start;
+  while (s < nowS()) s += 86400;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(s * 1000).getDay();
+    if (d !== 0 && d !== 6) break;
+    s += 86400;
+  }
+  return new Date(s * 1000);
+}
+const hm = (t) => new Date(t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+function openText(a) {
+  if (a.type === "crypto") return "Ouvert 24h/24, 7j/7";
+  if (isOpen(a)) return `Ouvert · ferme à ${hm(a.open.end)}`;
+  const n = nextOpen(a);
+  if (!n) return "Fermé";
+  const today = new Date().toDateString() === n.toDateString();
+  const day = today ? "aujourd'hui" : n.toLocaleDateString("fr-FR", { weekday: "long" });
+  return `Fermé · rouvre ${day} à ${n.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+}
+function priceStr(a, v = a.price) {
+  if (a.type === "index") return fmtN(v) + " pts";
+  return fmtN(v, v < 10 ? 3 : 2) + " " + (CUR_SYM[a.currency] || a.currency);
+}
+
+async function loadData(first) {
+  try {
+    const r = await fetch("data/prices.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    D = await r.json();
+    BY = Object.fromEntries(D.assets.map((a) => [a.symbol, a]));
+    loadError = null;
+    processOrders();
+    snapshot();
+    checkTrophies();
+  } catch (e) {
+    loadError = e.message;
+    if (first) console.error(e);
+  }
+  renderAll();
+}
+
+// ---------- Portefeuille ----------
+function holdingsValue() {
+  let v = 0;
+  for (const [sym, p] of Object.entries(S.positions)) {
+    const a = BY[sym];
+    v += a ? p.qty * priceEUR(a) : p.cost;
+  }
+  return v;
+}
+const totalValue = () => S.cash + holdingsValue();
+const feeFor = (gross) => (S.settings.fees ? Math.max(1, gross * 0.001) : 0);
+
+function snapshot() {
+  const v = totalValue();
+  const last = S.snaps[S.snaps.length - 1];
+  const t = Math.floor(nowS());
+  if (!last) S.snaps.push([Math.floor(S.created / 1000), S.start]);
+  if (!last || t - last[0] > 600 || Math.abs(last[1] - v) > 0.01) S.snaps.push([t, +v.toFixed(2)]);
+  if (S.snaps.length > 3000) S.snaps.splice(1, S.snaps.length - 3000);
+  save();
+}
+
+// Exécute une transaction. Renvoie un message d'erreur ou null.
+function execute(sym, side, qty, reason = "Ordre au marché") {
+  const a = BY[sym];
+  if (!a) return "Prix indisponible.";
+  qty = Math.round(qty * 1e6) / 1e6;
+  if (!(qty > 0)) return "Quantité invalide.";
+  const px = priceEUR(a);
+  const gross = qty * px;
+  const fee = feeFor(gross);
+  if (side === "buy") {
+    if (gross + fee > S.cash + 1e-6) return `Pas assez d'argent disponible (il te faut ${fmtE(gross + fee)}).`;
+    S.cash -= gross + fee;
+    const p = S.positions[sym] || { qty: 0, cost: 0, since: Date.now() };
+    p.qty += qty; p.cost += gross + fee;
+    S.positions[sym] = p;
+  } else {
+    const p = S.positions[sym];
+    if (!p || p.qty < qty - 1e-9) return "Tu ne possèdes pas assez de cet actif.";
+    const pru = p.cost / p.qty;
+    const pnl = gross - fee - pru * qty;
+    S.cash += gross - fee;
+    S.realized += pnl;
+    p.qty -= qty; p.cost -= pru * qty;
+    if (p.qty < 1e-6) delete S.positions[sym];
+    if (pnl > 0) S.trophies.profit_sale ??= Date.now();
+    S.history.unshift({ t: Date.now(), sym, side, qty, px, native: a.price, fee, pnl, reason });
+    S.fees += fee;
+    save();
+    return null;
+  }
+  S.fees += fee;
+  S.history.unshift({ t: Date.now(), sym, side, qty, px, native: a.price, fee, reason });
+  save();
+  return null;
+}
+
+function processOrders() {
+  const keep = [];
+  for (const o of S.orders) {
+    const a = BY[o.sym];
+    if (!a || !isOpen(a)) { keep.push(o); continue; }
+    let go = false;
+    if (o.type === "market") go = a.time * 1000 > o.created || a.type === "crypto";
+    else if (o.type === "limit") go = o.side === "buy" ? a.price <= o.limit : a.price >= o.limit;
+    else if (o.type === "stop") go = a.price <= o.limit;
+    if (!go) { keep.push(o); continue; }
+    const label = { market: "Ordre au marché (en attente)", limit: "Ordre limite", stop: "Stop-loss" }[o.type];
+    let qty = o.qty;
+    if (o.side === "sell" && S.positions[o.sym]) qty = Math.min(qty, S.positions[o.sym].qty);
+    const err = execute(o.sym, o.side, qty, label);
+    if (err) toast(`❌ ${label} sur ${a.name} annulé : ${err}`, "err");
+    else toast(`✅ ${label} exécuté : ${o.side === "buy" ? "achat" : "vente"} de ${fmtQ(qty)} ${a.name} à ${priceStr(a)}`, "ok");
+  }
+  S.orders = keep;
+  save();
+}
+
+// ---------- Trophées ----------
+const TROPHIES = [
+  { id: "first_buy", ic: "🚀", t: "Premier pas", d: "Faire ton premier achat" },
+  { id: "first_sell", ic: "💰", t: "Encaisser", d: "Faire ta première vente" },
+  { id: "profit_sale", ic: "🤑", t: "Bonne affaire", d: "Revendre avec un gain" },
+  { id: "index", ic: "📊", t: "Investisseur malin", d: "Acheter un indice" },
+  { id: "crypto", ic: "🪙", t: "Crypto-curieux", d: "Acheter une crypto-monnaie" },
+  { id: "diversified", ic: "🧺", t: "Bien diversifié", d: "Détenir 5 actifs différents" },
+  { id: "world", ic: "🌍", t: "Tour du monde", d: "Détenir des actifs français, américains et d'ailleurs" },
+  { id: "limit", ic: "🎯", t: "Stratège", d: "Placer un ordre à cours limité" },
+  { id: "stop", ic: "🛡️", t: "Prudent", d: "Placer un stop-loss" },
+  { id: "active", ic: "⚡", t: "Trader actif", d: "Réaliser 10 opérations" },
+  { id: "plus5", ic: "📈", t: "+5 %", d: "Portefeuille en hausse de 5 %" },
+  { id: "plus10", ic: "🔥", t: "+10 %", d: "Portefeuille en hausse de 10 %" },
+  { id: "plus25", ic: "👑", t: "+25 %", d: "Portefeuille en hausse de 25 %" },
+  { id: "patient", ic: "🌱", t: "Patient", d: "Garder une position 7 jours" },
+  { id: "student", ic: "📚", t: "Bon élève", d: "Terminer 5 leçons" },
+  { id: "graduate", ic: "🎓", t: "Diplômé", d: "Terminer toutes les leçons" },
+  { id: "quiz80", ic: "✅", t: "Quiz réussi", d: "Avoir au moins 12/15 au quiz" },
+  { id: "quiz100", ic: "🧠", t: "Sans faute", d: "Avoir 15/15 au quiz" },
+];
+function checkTrophies() {
+  const got = (id) => { if (!S.trophies[id]) { S.trophies[id] = Date.now(); const tr = TROPHIES.find((x) => x.id === id); toast(`🏆 Trophée débloqué : ${tr.ic} ${tr.t}`, "gold"); } };
+  const h = S.history;
+  if (h.some((x) => x.side === "buy")) got("first_buy");
+  if (h.some((x) => x.side === "sell")) got("first_sell");
+  if (h.some((x) => x.pnl > 0)) got("profit_sale");
+  if (h.some((x) => x.side === "buy" && BY[x.sym]?.type === "index")) got("index");
+  if (h.some((x) => x.side === "buy" && BY[x.sym]?.type === "crypto")) got("crypto");
+  const syms = Object.keys(S.positions);
+  if (syms.length >= 5) got("diversified");
+  const regions = new Set(syms.map((s) => BY[s]?.region));
+  if (regions.has("France") && regions.has("USA") && [...regions].some((r) => r && r !== "France" && r !== "USA")) got("world");
+  if (S.everLimit) got("limit");
+  if (S.everStop) got("stop");
+  if (h.length >= 10) got("active");
+  if (D) {
+    const perf = totalValue() / S.start - 1;
+    if (perf >= 0.05) got("plus5");
+    if (perf >= 0.10) got("plus10");
+    if (perf >= 0.25) got("plus25");
+  }
+  if (Object.values(S.positions).some((p) => Date.now() - (p.since || Date.now()) > 7 * 864e5)) got("patient");
+  if (S.lessons.length >= 5) got("student");
+  if (S.lessons.length >= C.lessons.length) got("graduate");
+  if (S.quizBest >= 12) got("quiz80");
+  if (S.quizBest >= C.quiz.length) got("quiz100");
+  save();
+}
+
+// ---------- Graphiques SVG ----------
+function lineChart(box, pts, opts = {}) {
+  box.innerHTML = "";
+  if (!pts || pts.length < 2) { box.innerHTML = `<div class="empty"><div class="big">📉</div>Pas encore assez de données pour tracer un graphique.</div>`; return; }
+  const W = box.clientWidth || 600, H = box.clientHeight || 260, P = { l: 8, r: 64, t: 12, b: 24 };
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  let min = Math.min(...ys), max = Math.max(...ys);
+  if (opts.base != null) { min = Math.min(min, opts.base); max = Math.max(max, opts.base); }
+  if (min === max) { min -= 1; max += 1; }
+  const pad = (max - min) * 0.08; min -= pad; max += pad;
+  // Axe X par index (évite les trous des nuits et week-ends)
+  const X = (i) => P.l + (i / (pts.length - 1)) * (W - P.l - P.r);
+  const Y = (v) => P.t + (1 - (v - min) / (max - min)) * (H - P.t - P.b);
+  const ref = opts.base ?? ys[0];
+  const color = opts.color || (ys[ys.length - 1] >= ref ? "var(--up)" : "var(--down)");
+  const gid = "g" + uid();
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+  const area = `${d}L${X(pts.length - 1)},${H - P.b}L${X(0)},${H - P.b}Z`;
+  const fmt = opts.fmt || ((v) => fmtN(v));
+  let grid = "";
+  for (let k = 0; k <= 4; k++) {
+    const v = min + ((max - min) * k) / 4, y = Y(v);
+    grid += `<line x1="${P.l}" x2="${W - P.r}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="2 4"/><text x="${W - P.r + 6}" y="${y + 4}" fill="var(--muted)" font-size="11">${fmt(v)}</text>`;
+  }
+  const tf = opts.timeFmt || ((t) => new Date(t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }));
+  let xl = "";
+  for (let k = 0; k < 4; k++) {
+    const i = Math.round((k / 3) * (pts.length - 1));
+    xl += `<text x="${X(i)}" y="${H - 6}" fill="var(--muted)" font-size="11" text-anchor="${k === 0 ? "start" : k === 3 ? "end" : "middle"}">${tf(xs[i])}</text>`;
+  }
+  const baseLine = opts.base != null ? `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(opts.base)}" y2="${Y(opts.base)}" stroke="var(--muted)" stroke-dasharray="5 4" opacity=".7"/>` : "";
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${xl}${baseLine}
+    <path d="${area}" fill="url(#${gid})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/>
+    <line class="cx" y1="${P.t}" y2="${H - P.b}" stroke="var(--muted)" opacity="0"/><circle class="cd" r="4.5" fill="${color}" stroke="var(--bg)" stroke-width="2" opacity="0"/>
+  </svg><div class="chart-hover" hidden></div>`;
+  const svg = $("svg", box), hov = $(".chart-hover", box), cx = $(".cx", box), cd = $(".cd", box);
+  const tfull = opts.hoverTime || ((t) => new Date(t * 1000).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect();
+    const cxp = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left) * (W / r.width);
+    const i = Math.max(0, Math.min(pts.length - 1, Math.round(((cxp - P.l) / (W - P.l - P.r)) * (pts.length - 1))));
+    const x = X(i), y = Y(pts[i][1]);
+    cx.setAttribute("x1", x); cx.setAttribute("x2", x); cx.setAttribute("opacity", ".5");
+    cd.setAttribute("cx", x); cd.setAttribute("cy", y); cd.setAttribute("opacity", "1");
+    hov.hidden = false;
+    hov.style.left = (x * r.width) / W + "px"; hov.style.top = (y * r.height) / H + "px";
+    const ch = (pts[i][1] - ref) / ref;
+    hov.innerHTML = `<b>${fmt(pts[i][1])}</b> <span class="${sign(ch)}">${fmtP(ch)}</span><br><span class="muted">${tfull(pts[i][0])}</span>`;
+  };
+  const leave = () => { hov.hidden = true; cx.setAttribute("opacity", "0"); cd.setAttribute("opacity", "0"); };
+  svg.addEventListener("mousemove", move); svg.addEventListener("touchmove", move, { passive: true });
+  svg.addEventListener("mouseleave", leave); svg.addEventListener("touchend", leave);
+}
+function sparkline(pts, w = 90, h = 30, base) {
+  if (!pts || pts.length < 2) return "";
+  const ys = pts.map((p) => p[1]);
+  let min = Math.min(...ys), max = Math.max(...ys);
+  if (base != null) { min = Math.min(min, base); max = Math.max(max, base); }
+  if (min === max) max = min + 1;
+  const d = ys.map((v, i) => `${i ? "L" : "M"}${((i / (ys.length - 1)) * w).toFixed(1)},${(h - 2 - ((v - min) / (max - min)) * (h - 4)).toFixed(1)}`).join("");
+  const up = ys[ys.length - 1] >= (base ?? ys[0]);
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path d="${d}" fill="none" stroke="${up ? "var(--up)" : "var(--down)"}" stroke-width="1.6"/></svg>`;
+}
+function lastSession(a) {
+  const pts = a.intraday || [];
+  if (!pts.length) return [];
+  if (a.type === "crypto") return pts.filter((p) => p[0] >= pts[pts.length - 1][0] - 86400);
+  const lastDay = new Date(pts[pts.length - 1][0] * 1000).toDateString();
+  return pts.filter((p) => new Date(p[0] * 1000).toDateString() === lastDay);
+}
+function donut(parts) {
+  const total = parts.reduce((s, p) => s + p.v, 0) || 1;
+  let acc = 0, segs = "";
+  const R = 70, c = 2 * Math.PI * R;
+  for (const p of parts) {
+    const len = (p.v / total) * c;
+    segs += `<circle r="${R}" cx="90" cy="90" fill="none" stroke="${p.color}" stroke-width="26" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 90 90)"/>`;
+    acc += len;
+  }
+  return `<svg width="180" height="180" viewBox="0 0 180 180">${segs}<text x="90" y="86" text-anchor="middle" fill="var(--muted)" font-size="12">Total</text><text x="90" y="106" text-anchor="middle" fill="var(--text)" font-size="15" font-weight="800">${fmtE(total).replace(/,\d\d/, "")}</text></svg>`;
+}
+const PALETTE = ["#7c5cff", "#22d3ee", "#22c55e", "#f59e0b", "#f43f5e", "#a855f7", "#14b8a6", "#eab308", "#3b82f6", "#ec4899"];
+
+// ---------- Rendu ----------
+let filter = "all", query = "", sortBy = "default", currentView = "marche";
+
+function renderAll() {
+  renderTop(); renderStatus();
+  if (currentView === "marche") renderMarket();
+  if (currentView === "portefeuille") renderPortfolio();
+  if (currentView === "ordres") renderOrders();
+  if (currentView === "trophees") renderTrophies();
+  if (openSym) renderDetail(false);
+}
+
+function renderTop() {
+  const v = totalValue(), perf = v / S.start - 1;
+  $("#topCash").innerHTML = `Portefeuille <b>${fmtE(v)}</b><span class="${sign(perf)}">${fmtP(perf)}</span>`;
+}
+function renderStatus() {
+  const el = $("#status");
+  if (!D) {
+    el.innerHTML = loadError
+      ? `⚠️ Impossible de charger les prix pour l'instant (${esc(loadError)}). Nouvel essai dans une minute…`
+      : "⏳ Chargement des prix…";
+    return;
+  }
+  const age = Math.max(0, Math.round((nowS() - D.updated) / 60));
+  const ageTxt = age < 1 ? "à l'instant" : age < 60 ? `il y a ${age} min` : `il y a ${Math.round(age / 60)} h`;
+  const markets = [["Paris", "^FCHI"], ["New York", "^GSPC"], ["Tokyo", "^N225"]]
+    .map(([n, s]) => BY[s] ? `<span><i class="dot ${isOpen(BY[s]) ? "open" : "closed"}"></i>${n} ${isOpen(BY[s]) ? "ouvert" : "fermé"}</span>` : "").join("");
+  el.innerHTML = `<span>🔄 Prix mis à jour ${ageTxt} <span class="term" data-term="__delay">ⓘ</span></span>${markets}`;
+}
+
+function assetCard(a) {
+  const ch = dayChg(a), own = S.positions[a.symbol], fav = S.favs.includes(a.symbol);
+  return `<div class="asset" data-sym="${a.symbol}">
+    <div class="asset-top">
+      <div><div class="name">${esc(a.name)}</div><div class="sym">${esc(a.symbol)} · ${a.type === "index" ? "Indice" : a.type === "crypto" ? "Crypto" : a.region}</div></div>
+      <div style="display:flex;gap:6px;align-items:center">${own ? `<span class="badge own">En portefeuille</span>` : ""}<button class="star ${fav ? "on" : ""}" data-fav="${a.symbol}" title="Favori">${fav ? "⭐" : "☆"}</button></div>
+    </div>
+    <div class="asset-bottom">
+      <div><div class="price">${priceStr(a)}</div><span class="chg ${sign(ch)}">${fmtP(ch)}</span> <span class="muted small">aujourd'hui</span></div>
+      ${sparkline(lastSession(a), 90, 36, a.prevClose)}
+    </div>
+    <div class="muted small"><i class="dot ${isOpen(a) ? "open" : "closed"}"></i>${openText(a)}</div>
+  </div>`;
+}
+
+function renderMarket() {
+  $("#welcome").hidden = S.welcomeClosed;
+  if (!D) { $("#assetGrid").innerHTML = `<div class="empty"><div class="big">⏳</div>Chargement des prix…</div>`; return; }
+  const strip = ["^FCHI", "^GSPC", "^IXIC", "^DJI", "^GDAXI", "BTC-EUR"].map((s) => BY[s]).filter(Boolean);
+  $("#indexStrip").innerHTML = strip.map((a) => {
+    const ch = dayChg(a);
+    return `<div class="idx" data-sym="${a.symbol}"><div class="n">${esc(a.name)}</div><div class="p">${priceStr(a)}</div><div class="${sign(ch)} small"><b>${fmtP(ch)}</b></div>${sparkline(lastSession(a), 60, 26, a.prevClose)}</div>`;
+  }).join("");
+  let list = D.assets.filter((a) => {
+    if (filter === "index") return a.type === "index";
+    if (filter === "crypto") return a.type === "crypto";
+    if (filter === "fav") return S.favs.includes(a.symbol);
+    if (filter === "France" || filter === "USA") return a.region === filter && a.type === "stock";
+    return true;
+  });
+  if (query) {
+    const q = query.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    list = list.filter((a) => (a.name + " " + a.symbol).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q));
+  }
+  if (sortBy === "up") list.sort((a, b) => dayChg(b) - dayChg(a));
+  if (sortBy === "down") list.sort((a, b) => dayChg(a) - dayChg(b));
+  if (sortBy === "name") list.sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  $("#assetGrid").innerHTML = list.length ? list.map(assetCard).join("") :
+    `<div class="empty"><div class="big">🔎</div>${filter === "fav" ? "Aucun favori. Clique sur ☆ pour en ajouter." : "Aucun résultat."}</div>`;
+}
+
+function renderPortfolio() {
+  const hv = holdingsValue(), v = S.cash + hv, perf = v - S.start;
+  const latent = Object.entries(S.positions).reduce((s, [sym, p]) => s + (BY[sym] ? p.qty * priceEUR(BY[sym]) - p.cost : 0), 0);
+  $("#kpis").innerHTML = `
+    <div class="kpi main"><div class="l">Valeur totale</div><div class="v">${fmtE(v)}</div><div class="${sign(perf)}"><b>${plus(perf)} (${fmtP(perf / S.start)})</b> depuis le début</div></div>
+    <div class="kpi"><div class="l">💵 Argent disponible</div><div class="v">${fmtE(S.cash)}</div><div class="muted small">pour acheter</div></div>
+    <div class="kpi"><div class="l">📦 Investi (valeur actuelle)</div><div class="v">${fmtE(hv)}</div><div class="muted small">${Object.keys(S.positions).length} position(s)</div></div>
+    <div class="kpi"><div class="l"><span class="term" data-term="Plus-value latente">Gains latents</span> · réalisés</div><div class="v ${sign(latent)}">${plus(latent)}</div><div class="small">Réalisés : <b class="${sign(S.realized)}">${plus(S.realized)}</b> · Frais payés : ${fmtE(S.fees)}</div></div>`;
+  lineChart($("#perfChart"), S.snaps.length > 1 ? S.snaps.concat(D ? [[nowS(), v]] : []) : null, { base: S.start, fmt: (x) => fmtE(x).replace(/,\d\d/, ""), timeFmt: (t) => new Date(t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) });
+
+  const pos = Object.entries(S.positions).map(([sym, p]) => ({ sym, p, a: BY[sym] })).filter((x) => x.a);
+  const parts = pos.map((x, i) => ({ label: x.a.name, v: x.p.qty * priceEUR(x.a), color: PALETTE[i % PALETTE.length] }));
+  parts.push({ label: "Argent disponible", v: S.cash, color: "#3a4577" });
+  const maxShare = hv ? Math.max(...parts.slice(0, -1).map((p) => p.v)) / v : 0;
+  let advice = "";
+  if (!pos.length) advice = `<div class="advice">Tu n'as encore rien acheté. Va dans <b>Marchés</b> pour investir !</div>`;
+  else if (maxShare > 0.5) advice = `<div class="advice">⚠️ Plus de la moitié de ton argent est sur un seul actif. C'est risqué : pense à <span class="term" data-term="Diversification">diversifier</span>.</div>`;
+  else if (pos.length >= 5) advice = `<div class="advice good">👍 Bien joué, ton portefeuille est diversifié.</div>`;
+  else advice = `<div class="advice">💡 Avec ${pos.length} actif(s), tu es encore peu diversifié. Les pros répartissent sur plusieurs entreprises et pays.</div>`;
+  $("#alloc").innerHTML = `<div class="alloc">${donut(parts)}<div class="legend">${parts.map((p) => `<div><span><i style="background:${p.color}"></i>${esc(p.label)}</span><b>${fmtN((p.v / v) * 100, 1)} %</b></div>`).join("")}</div>${advice}</div>`;
+
+  $("#positions").innerHTML = pos.length ? `<div class="table-wrap"><table>
+    <tr><th>Actif</th><th class="num">Quantité</th><th class="num"><span class="term" data-term="PRU">PRU</span></th><th class="num">Cours</th><th class="num">Valeur</th><th class="num">+/- value</th><th class="num">Jour</th></tr>
+    ${pos.map(({ sym, p, a }) => {
+      const val = p.qty * priceEUR(a), pnl = val - p.cost, pru = p.cost / p.qty;
+      return `<tr class="click" data-sym="${sym}"><td><b>${esc(a.name)}</b><div class="muted small">${sym}</div></td><td class="num">${fmtQ(p.qty)}</td><td class="num">${fmtE(pru)}</td><td class="num">${priceStr(a)}</td><td class="num"><b>${fmtE(val)}</b></td><td class="num ${sign(pnl)}"><b>${plus(pnl)}</b><div class="small">${fmtP(pnl / p.cost)}</div></td><td class="num ${sign(dayChg(a))}">${fmtP(dayChg(a))}</td></tr>`;
+    }).join("")}</table></div><p class="muted small">Clique sur une ligne pour acheter plus, vendre ou poser un stop-loss. Les valeurs des actifs étrangers sont converties en euros.</p>`
+    : `<div class="empty"><div class="big">💼</div>Aucune position pour l'instant.<br><button class="btn primary" data-goto="marche" style="margin-top:10px">Explorer les marchés</button></div>`;
+}
+
+function renderOrders() {
+  const typeName = { market: "Au marché (attend l'ouverture)", limit: "À cours limité", stop: "Stop-loss" };
+  $("#pending").innerHTML = S.orders.length ? `<div class="table-wrap"><table><tr><th>Date</th><th>Actif</th><th>Sens</th><th>Type</th><th class="num">Quantité</th><th class="num">Prix déclencheur</th><th class="num">Cours actuel</th><th></th></tr>
+    ${S.orders.map((o) => { const a = BY[o.sym]; return `<tr><td>${new Date(o.created).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td><b>${esc(a?.name || o.sym)}</b></td><td class="${o.side === "buy" ? "up" : "down"}">${o.side === "buy" ? "Achat" : "Vente"}</td><td>${typeName[o.type]}</td><td class="num">${fmtQ(o.qty)}</td><td class="num">${o.limit ? priceStr(a, o.limit) : "—"}</td><td class="num">${a ? priceStr(a) : "—"}</td><td><button class="btn small danger" data-cancel="${o.id}">Annuler</button></td></tr>`; }).join("")}
+    </table></div>` : `<div class="empty">Aucun ordre en attente.<div class="small">Astuce : dans la fiche d'un actif, choisis « Limite » ou « Stop-loss » pour programmer un ordre.</div></div>`;
+  $("#history").innerHTML = S.history.length ? `<div class="table-wrap"><table><tr><th>Date</th><th>Actif</th><th>Opération</th><th class="num">Quantité</th><th class="num">Prix</th><th class="num">Montant</th><th class="num">Frais</th><th class="num">Gain réalisé</th></tr>
+    ${S.history.map((h) => { const a = BY[h.sym]; return `<tr><td>${new Date(h.t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td><b>${esc(a?.name || h.sym)}</b></td><td class="${h.side === "buy" ? "up" : "down"}">${h.side === "buy" ? "Achat" : "Vente"}<div class="muted small">${esc(h.reason)}</div></td><td class="num">${fmtQ(h.qty)}</td><td class="num">${a ? priceStr(a, h.native) : fmtE(h.px)}</td><td class="num">${fmtE(h.qty * h.px)}</td><td class="num">${fmtE(h.fee)}</td><td class="num ${sign(h.pnl)}">${h.pnl != null ? plus(h.pnl) : "—"}</td></tr>`; }).join("")}
+    </table></div>` : `<div class="empty"><div class="big">📜</div>Aucune opération pour l'instant.</div>`;
+}
+
+function renderTrophies() {
+  const n = TROPHIES.filter((t) => S.trophies[t.id]).length;
+  $("#trophyCount").textContent = `${n} / ${TROPHIES.length} débloqués`;
+  $("#trophies").innerHTML = TROPHIES.map((t) => `<div class="trophy ${S.trophies[t.id] ? "got" : ""}"><div class="ic">${t.ic}</div><div><div class="t">${t.t}</div><div class="d">${t.d}</div></div></div>`).join("");
+  $("#setFees").checked = S.settings.fees;
+}
+
+// ---------- Fiche actif + passage d'ordre ----------
+let openSym = null, range = "1J", tr = { side: "buy", type: "market", mode: "eur" };
+
+function stats(a) {
+  const d = a.daily || [];
+  const ys = d.map((p) => p[1]);
+  const rets = [];
+  for (let i = 1; i < ys.length; i++) rets.push(Math.log(ys[i] / ys[i - 1]));
+  const mean = rets.reduce((s, r) => s + r, 0) / (rets.length || 1);
+  const vol = Math.sqrt(rets.reduce((s, r) => s + (r - mean) ** 2, 0) / (rets.length || 1)) * Math.sqrt(a.type === "crypto" ? 365 : 252);
+  const volLbl = vol < 0.18 ? ["Faible", "up"] : vol < 0.32 ? ["Moyenne", ""] : vol < 0.55 ? ["Élevée", "down"] : ["Très élevée", "down"];
+  return { hi: Math.max(...ys), lo: Math.min(...ys), y1: ys.length ? a.price / ys[0] - 1 : 0, vol, volLbl };
+}
+
+function openAsset(sym) {
+  openSym = sym; range = "1J";
+  tr = { side: S.positions[sym] ? tr.side : "buy", type: "market", mode: "eur" };
+  if (!S.positions[sym]) tr.side = "buy";
+  $("#assetModal").hidden = false;
+  document.body.style.overflow = "hidden";
+  renderDetail(true);
+}
+function closeAsset() { openSym = null; $("#assetModal").hidden = true; document.body.style.overflow = ""; }
+
+function seriesFor(a) {
+  const d = a.daily || [];
+  switch (range) {
+    case "1J": return { pts: lastSession(a), base: a.prevClose, tf: (t) => hm(t), ht: (t) => hm(t) };
+    case "5J": return { pts: a.intraday, tf: (t) => new Date(t * 1000).toLocaleDateString("fr-FR", { weekday: "short" }) };
+    case "1M": return { pts: d.slice(-22), ht: (t) => new Date(t * 1000).toLocaleDateString("fr-FR") };
+    case "6M": return { pts: d.slice(-126), ht: (t) => new Date(t * 1000).toLocaleDateString("fr-FR") };
+    default: return { pts: d, ht: (t) => new Date(t * 1000).toLocaleDateString("fr-FR") };
+  }
+}
+
+function renderDetail(full) {
+  const a = BY[openSym];
+  if (!a) return;
+  const box = $("#assetDetail");
+  const ch = dayChg(a), st = stats(a), p = S.positions[a.symbol];
+  if (full || !$("#chartArea", box)) {
+    box.innerHTML = `
+      <div class="detail-head">
+        <div><div class="muted small">${esc(a.symbol)} · ${a.type === "index" ? "Indice" : a.type === "crypto" ? "Crypto-monnaie" : "Action " + a.region} · ${a.currency}</div><h1 style="margin:0">${esc(a.name)}</h1></div>
+        <div style="text-align:right"><div class="price" id="dPrice"></div><div id="dChg"></div></div>
+      </div>
+      <div class="detail-grid">
+        <div>
+          <div class="ranges" id="ranges">${["1J", "5J", "1M", "6M", "1A"].map((r) => `<button data-r="${r}" class="${r === range ? "active" : ""}">${r}</button>`).join("")}</div>
+          <div id="chartArea" class="chart-box"></div>
+          <div class="stats" id="dStats"></div>
+          <div class="about"><b>C'est quoi ?</b> ${esc(C.descriptions[a.symbol] || "")}${a.type === "index" ? `<div class="muted small" style="margin-top:6px">Dans le jeu, 1 point d'indice = 1 ${CUR_SYM[a.currency] || a.currency}. Dans la vraie vie, on achète un indice via un <span class="term" data-term="ETF">ETF</span>.</div>` : ""}</div>
+        </div>
+        <div class="trade" id="trade"></div>
+      </div>`;
+  }
+  $("#dPrice").textContent = priceStr(a);
+  $("#dChg").innerHTML = `<span class="chg ${sign(ch)}">${fmtP(ch)}</span> <span class="muted small">aujourd'hui · <i class="dot ${isOpen(a) ? "open" : "closed"}"></i>${openText(a)}</span>`;
+  const s = seriesFor(a);
+  lineChart($("#chartArea"), s.pts, { base: s.base, fmt: (v) => fmtN(v, v < 10 ? 3 : v > 10000 ? 0 : 2), timeFmt: s.tf, hoverTime: s.ht });
+  $("#dStats").innerHTML = `
+    <div class="stat"><div class="l"><span class="term" data-term="Clôture">Clôture de la veille</span></div><div class="v">${priceStr(a, a.prevClose)}</div></div>
+    <div class="stat"><div class="l">Variation sur 1 an</div><div class="v ${sign(st.y1)}">${fmtP(st.y1)}</div></div>
+    <div class="stat"><div class="l">Plus haut 1 an</div><div class="v">${priceStr(a, st.hi)}</div></div>
+    <div class="stat"><div class="l">Plus bas 1 an</div><div class="v">${priceStr(a, st.lo)}</div></div>
+    <div class="stat"><div class="l"><span class="term" data-term="Volatilité">Volatilité (risque)</span></div><div class="v ${st.volLbl[1]}">${st.volLbl[0]} · ${fmtN(st.vol * 100, 0)} %/an</div></div>
+    <div class="stat"><div class="l">Prix en euros</div><div class="v">${fmtE(priceEUR(a))}</div></div>
+    ${p ? `<div class="stat" style="grid-column:1/-1;background:rgba(124,92,255,.15)"><div class="l">Ta position</div><div class="v">${fmtQ(p.qty)} × · PRU ${fmtE(p.cost / p.qty)} · valeur ${fmtE(p.qty * priceEUR(a))} · <span class="${sign(p.qty * priceEUR(a) - p.cost)}">${plus(p.qty * priceEUR(a) - p.cost)}</span></div></div>` : ""}`;
+  if (full) renderTrade();
+}
+
+function renderTrade() {
+  const a = BY[openSym], p = S.positions[a.symbol], open = isOpen(a);
+  const el = $("#trade");
+  const types = tr.side === "buy" ? [["market", "Au marché"], ["limit", "Limite"]] : [["market", "Au marché"], ["limit", "Limite"], ["stop", "Stop-loss"]];
+  if (!types.some((t) => t[0] === tr.type)) tr.type = "market";
+  const typeHelp = {
+    market: tr.side === "buy" ? "Tu achètes tout de suite au prix actuel." : "Tu vends tout de suite au prix actuel.",
+    limit: tr.side === "buy" ? "L'achat se fera seulement si le prix descend à ton prix limite (ou en dessous)." : "La vente se fera seulement si le prix monte à ton prix limite (ou au-dessus).",
+    stop: "Filet de sécurité : vente automatique si le prix tombe à ce niveau ou en dessous.",
+  }[tr.type];
+  el.innerHTML = `
+    <div class="seg"><button class="buy ${tr.side === "buy" ? "active" : ""}" data-side="buy">Acheter</button><button class="sell ${tr.side === "sell" ? "active" : ""}" data-side="sell" ${p ? "" : "disabled title='Tu ne possèdes pas cet actif'"}>Vendre</button></div>
+    <div class="seg ${types.length === 3 ? "three" : "mode"}" style="grid-template-columns:repeat(${types.length},1fr)">${types.map(([k, l]) => `<button data-type="${k}" class="${tr.type === k ? "active" : ""}">${l}</button>`).join("")}</div>
+    <div class="help" style="margin:-4px 0 10px">${typeHelp}</div>
+    ${!open && tr.type === "market" ? `<div class="warnbox">🌙 Le marché est fermé. Ton ordre sera exécuté automatiquement à la réouverture, au premier prix disponible.</div>` : ""}
+    ${tr.type !== "market" ? `<div class="field"><label>${tr.type === "stop" ? "Prix de déclenchement" : "Prix limite"} (${a.type === "index" ? "points" : CUR_SYM[a.currency] || a.currency})</label><input type="number" id="limitPx" step="any" value="${(tr.type === "stop" ? a.price * 0.95 : tr.side === "buy" ? a.price * 0.98 : a.price * 1.05).toFixed(2)}"></div>` : ""}
+    <div class="seg mode" style="margin-bottom:8px"><button data-mode="eur" class="${tr.mode === "eur" ? "active" : ""}">Montant en €</button><button data-mode="qty" class="${tr.mode === "qty" ? "active" : ""}">Quantité</button></div>
+    <div class="field"><label>${tr.mode === "eur" ? "Combien veux-tu " + (tr.side === "buy" ? "investir" : "vendre") + " ? (€)" : "Nombre de parts"}</label><input type="number" id="amt" min="0" step="any" placeholder="${tr.mode === "eur" ? "ex : 500" : "ex : 2"}">
+      <div class="quick">${[0.1, 0.25, 0.5, 1].map((f) => `<button data-q="${f}">${f === 1 ? "Max" : f * 100 + " %"}</button>`).join("")}</div></div>
+    <div class="summary" id="summary"></div>
+    <button class="btn ${tr.side}" id="go">${tr.side === "buy" ? "Acheter" : "Vendre"} ${esc(a.name)}</button>
+    <div class="help">💵 Disponible : <b>${fmtE(S.cash)}</b>${p ? ` · Tu possèdes <b>${fmtQ(p.qty)}</b> part(s)` : ""}<br>Les parts fractionnées (ex : 0,5 action) sont autorisées, comme sur certaines applis.</div>`;
+  updateSummary();
+}
+
+function readOrder() {
+  const a = BY[openSym], p = S.positions[a.symbol];
+  const v = parseFloat(($("#amt")?.value || "").replace(",", "."));
+  const lim = tr.type !== "market" ? parseFloat(($("#limitPx")?.value || "").replace(",", ".")) : null;
+  const refNative = lim || a.price;
+  const refEUR = toEUR(refNative, a.currency);
+  let qty = !(v > 0) ? 0 : tr.mode === "eur" ? v / refEUR : v;
+  if (tr.side === "buy" && tr.mode === "eur" && S.settings.fees && qty > 0) qty = (v - feeFor(v)) / refEUR;
+  qty = Math.floor(qty * 1e4) / 1e4;
+  return { a, p, qty, lim, refEUR, gross: qty * refEUR, fee: qty > 0 ? feeFor(qty * refEUR) : 0 };
+}
+function updateSummary() {
+  const o = readOrder();
+  const total = o.side === "sell" || tr.side === "sell" ? o.gross - o.fee : o.gross + o.fee;
+  let warn = "";
+  if (tr.side === "buy" && o.gross + o.fee > S.cash + 1e-6) warn = `<div class="down small">⚠️ Pas assez d'argent disponible.</div>`;
+  if (tr.side === "sell" && o.p && o.qty > o.p.qty + 1e-9) warn = `<div class="down small">⚠️ Tu n'as que ${fmtQ(o.p.qty)} part(s).</div>`;
+  $("#summary").innerHTML = `
+    <div><span>Quantité</span><b>${fmtQ(o.qty)}</b></div>
+    <div><span>Prix ${tr.type === "market" ? "actuel" : "visé"} (en €)</span><span>${fmtE(o.refEUR)}</span></div>
+    <div><span><span class="term" data-term="Frais de courtage">Frais</span></span><span>${fmtE(o.fee)}</span></div>
+    <div class="total"><span>${tr.side === "buy" ? "Total à payer" : "Tu recevras"}</span><span>${fmtE(total)}</span></div>${warn}`;
+  $("#go").disabled = !(o.qty > 0) || !!warn;
+}
+
+function submitOrder() {
+  const o = readOrder(), a = o.a;
+  if (!(o.qty > 0)) return;
+  if (tr.type !== "market" && !(o.lim > 0)) return toast("Indique un prix valide.", "err");
+  if (tr.type === "market" && isOpen(a)) {
+    const err = execute(a.symbol, tr.side, o.qty);
+    if (err) return toast("❌ " + err, "err");
+    toast(`✅ ${tr.side === "buy" ? "Achat" : "Vente"} de ${fmtQ(o.qty)} ${a.name} à ${priceStr(a)}`, "ok");
+  } else {
+    S.orders.push({ id: uid(), sym: a.symbol, side: tr.side, type: tr.type, qty: o.qty, limit: o.lim, created: Date.now() });
+    if (tr.type === "limit") S.everLimit = true;
+    if (tr.type === "stop") S.everStop = true;
+    save();
+    toast(`📝 Ordre enregistré. Il s'exécutera automatiquement ${tr.type === "market" ? "à l'ouverture du marché" : "quand le prix sera atteint"}. Retrouve-le dans l'onglet Ordres.`, "ok");
+    processOrders();
+  }
+  snapshot(); checkTrophies();
+  if (!S.positions[a.symbol]) tr.side = "buy";
+  renderAll(); renderDetail(true);
+}
+
+// ---------- Apprendre ----------
+let learnTab = "lessons", lessonIdx = null, quiz = null;
+
+function renderLearn() {
+  const done = S.lessons.length, tot = C.lessons.length;
+  $("#learnProgress").innerHTML = `<div style="font-size:1.6rem">${done}/${tot}</div><div class="muted small">leçons terminées</div><div class="bar" style="margin-top:6px"><i style="width:${(done / tot) * 100}%"></i></div>`;
+  $$("#learnTabs .chip").forEach((b) => b.classList.toggle("active", b.dataset.l === learnTab));
+  const body = $("#learnBody");
+  if (learnTab === "lessons") {
+    if (lessonIdx == null) {
+      body.innerHTML = `<div class="lessons">${C.lessons.map((l, i) => `<div class="lesson-card" data-lesson="${i}">${S.lessons.includes(l.id) ? `<span class="done">✓ Lu</span>` : ""}<div class="ic">${l.icon}</div><div class="muted small">Leçon ${i + 1}</div><h3>${l.title}</h3></div>`).join("")}</div>`;
+    } else {
+      const l = C.lessons[lessonIdx];
+      body.innerHTML = `<div class="card lesson"><button class="btn ghost small" data-lesson-back>← Toutes les leçons</button>
+        <div class="muted small" style="margin-top:12px">Leçon ${lessonIdx + 1} / ${tot}</div><h1>${l.icon} ${l.title}</h1>
+        <div class="body">${l.body}</div><div class="keybox">💡 <b>À retenir :</b> ${l.key}</div>
+        <div class="lesson-nav">${lessonIdx > 0 ? `<button class="btn ghost" data-lesson="${lessonIdx - 1}">← Précédente</button>` : "<span></span>"}
+        <button class="btn primary" data-lesson-done>${lessonIdx < tot - 1 ? "J'ai compris ✓ Leçon suivante →" : "J'ai compris ✓ Terminer"}</button></div></div>`;
+    }
+  } else if (learnTab === "glossary") {
+    body.innerHTML = `<div class="glossary">${Object.entries(C.glossary).sort((x, y) => x[0].localeCompare(y[0], "fr")).map(([k, v]) => `<div class="gloss"><b>${k}</b><div>${v}</div></div>`).join("")}</div>`;
+  } else if (learnTab === "quiz") renderQuiz();
+  else if (learnTab === "sim") renderSim();
+}
+
+function renderQuiz() {
+  const body = $("#learnBody");
+  if (!quiz) {
+    body.innerHTML = `<div class="card quiz" style="text-align:center"><div style="font-size:3rem">❓</div><h1>Quiz de la bourse</h1><p>${C.quiz.length} questions pour tester tes connaissances. Meilleur score : <b>${S.quizBest}/${C.quiz.length}</b></p><button class="btn primary" data-quiz-start>Commencer le quiz</button></div>`;
+    return;
+  }
+  if (quiz.i >= quiz.qs.length) {
+    const sc = quiz.score, tot = quiz.qs.length;
+    if (sc > S.quizBest) { S.quizBest = sc; save(); checkTrophies(); }
+    const msg = sc === tot ? "Parfait ! Tu es prêt(e) à investir 🧠" : sc >= 12 ? "Très bien ! Tu as compris l'essentiel 👏" : sc >= 8 ? "Pas mal ! Relis quelques leçons pour progresser 📚" : "Courage ! Les leçons vont t'aider 💪";
+    body.innerHTML = `<div class="card quiz" style="text-align:center"><div style="font-size:3rem">${sc >= 12 ? "🏆" : "📚"}</div><h1>${sc} / ${tot}</h1><p>${msg}</p><button class="btn primary" data-quiz-start>Recommencer</button></div>`;
+    return;
+  }
+  const q = quiz.qs[quiz.i];
+  body.innerHTML = `<div class="card quiz"><div class="bar"><i style="width:${(quiz.i / quiz.qs.length) * 100}%"></i></div>
+    <div class="muted small" style="margin-top:10px">Question ${quiz.i + 1} / ${quiz.qs.length} · Score : ${quiz.score}</div>
+    <div class="q">${q.q}</div><div class="answers">${q.a.map((t, i) => `<button data-ans="${i}">${t}</button>`).join("")}</div><div id="quizFb"></div></div>`;
+}
+function answerQuiz(i) {
+  const q = quiz.qs[quiz.i];
+  $$(".answers button").forEach((b, k) => { b.disabled = true; if (k === q.c) b.classList.add("ok"); else if (k === i) b.classList.add("ko"); });
+  if (i === q.c) quiz.score++;
+  $("#quizFb").innerHTML = `<div class="keybox">${i === q.c ? "✅ Bonne réponse !" : "❌ Raté."} ${q.e}</div><button class="btn primary" data-quiz-next>${quiz.i < quiz.qs.length - 1 ? "Question suivante →" : "Voir mon score"}</button>`;
+}
+
+function renderSim() {
+  const body = $("#learnBody");
+  body.innerHTML = `<div class="card"><h2>🧮 La magie des intérêts composés</h2><p class="muted">Combien deviendrait ton argent si tu l'investissais régulièrement pendant des années ? Change les chiffres pour voir.</p>
+    <div class="sim"><div>
+      <div class="field"><label>Somme de départ (€)</label><input type="number" id="simStart" value="1000"></div>
+      <div class="field"><label>Ajout chaque mois (€)</label><input type="number" id="simMonth" value="50"></div>
+      <div class="field"><label>Rendement moyen par an (%)</label><input type="number" id="simRate" value="7" step="0.5"></div>
+      <div class="field"><label>Durée (années)</label><input type="number" id="simYears" value="20"></div>
+      <div id="simOut" class="summary"></div>
+      <p class="muted small">7 %/an ≈ moyenne historique des grands indices d'actions sur très longue période, mais ce n'est jamais garanti : certaines années sont fortement négatives.</p>
+    </div><div><div id="simChart" class="chart-box" style="height:320px"></div></div></div></div>`;
+  updateSim();
+}
+function updateSim() {
+  const s = +$("#simStart").value || 0, m = +$("#simMonth").value || 0, r = (+$("#simRate").value || 0) / 100, y = Math.min(60, Math.max(1, +$("#simYears").value || 1));
+  let v = s, dep = s; const pts = [[0, s]];
+  for (let k = 1; k <= y * 12; k++) { v = v * (1 + r / 12) + m; dep += m; if (k % 12 === 0) pts.push([k / 12, v]); }
+  $("#simOut").innerHTML = `<div><span>Total versé</span><b>${fmtE(dep)}</b></div><div><span>Gains des intérêts</span><b class="up">${plus(v - dep)}</b></div><div class="total"><span>Capital final</span><span>${fmtE(v)}</span></div>`;
+  lineChart($("#simChart"), pts, { color: "var(--accent2)", fmt: (x) => fmtE(x).replace(/,\d\d/, ""), timeFmt: (t) => `${t} an${t > 1 ? "s" : ""}`, hoverTime: (t) => `Après ${t} an${t > 1 ? "s" : ""}` });
+}
+
+// ---------- Infobulles & notifications ----------
+const tip = $("#tooltip");
+function showTip(el) {
+  const k = el.dataset.term;
+  const def = k === "__delay"
+    ? "Les prix viennent de Yahoo Finance et sont rafraîchis automatiquement toutes les 10 à 15 minutes environ. Ils peuvent donc avoir un petit retard sur le marché réel. La page se met à jour toute seule."
+    : C.glossary[k];
+  if (!def) return;
+  tip.innerHTML = k === "__delay" ? def : `<b>${k}</b><br>${def}`;
+  tip.hidden = false;
+  const r = el.getBoundingClientRect();
+  const left = Math.min(window.innerWidth - 310, Math.max(8, r.left));
+  tip.style.left = left + "px";
+  tip.style.top = (r.bottom + 8 + tip.offsetHeight > window.innerHeight ? r.top - tip.offsetHeight - 8 : r.bottom + 8) + "px";
+}
+document.addEventListener("mouseover", (e) => { const t = e.target.closest(".term"); if (t) showTip(t); });
+document.addEventListener("mouseout", (e) => { if (e.target.closest(".term")) tip.hidden = true; });
+
+function toast(msg, kind = "") {
+  const t = document.createElement("div");
+  t.className = "toast " + kind; t.textContent = msg;
+  const box = $("#toasts");
+  box.appendChild(t);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => t.remove(), 4000);
+}
+
+// ---------- Navigation & événements ----------
+function go(view) {
+  currentView = view;
+  $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+  $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
+  if (view === "apprendre") renderLearn();
+  renderAll();
+  window.scrollTo({ top: 0 });
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  const term = t.closest(".term");
+  if (term) { e.preventDefault(); showTip(term); setTimeout(() => (tip.hidden = true), 4000); return; }
+  const c = (sel) => t.closest(sel);
+  let el;
+  if ((el = c("[data-view]"))) return go(el.dataset.view);
+  if ((el = c("[data-goto]"))) { if (el.dataset.goto === "apprendre") { S.welcomeClosed = true; save(); } return go(el.dataset.goto); }
+  if ((el = c("[data-fav]"))) { const s = el.dataset.fav; S.favs = S.favs.includes(s) ? S.favs.filter((x) => x !== s) : [...S.favs, s]; save(); return renderMarket(); }
+  if ((el = c("[data-close]"))) return closeAsset();
+  if ((el = c("[data-sym]"))) return openAsset(el.dataset.sym);
+  if ((el = c("#filters [data-f]"))) { filter = el.dataset.f; $$("#filters .chip").forEach((b) => b.classList.toggle("active", b === el)); return renderMarket(); }
+  if ((el = c("[data-r]"))) { range = el.dataset.r; $$("#ranges button").forEach((b) => b.classList.toggle("active", b === el)); return renderDetail(false); }
+  if ((el = c("[data-side]"))) { if (el.disabled) return; tr.side = el.dataset.side; return renderTrade(); }
+  if ((el = c("[data-type]"))) { tr.type = el.dataset.type; return renderTrade(); }
+  if ((el = c("[data-mode]"))) { tr.mode = el.dataset.mode; return renderTrade(); }
+  if ((el = c("[data-q]"))) {
+    const f = +el.dataset.q, a = BY[openSym], p = S.positions[openSym];
+    const ref = toEUR(parseFloat($("#limitPx")?.value) || a.price, a.currency);
+    if (tr.side === "buy") $("#amt").value = tr.mode === "eur" ? Math.floor(S.cash * f * 100) / 100 : Math.floor(((S.cash * f - feeFor(S.cash * f)) / ref) * 1e4) / 1e4;
+    else if (p) $("#amt").value = tr.mode === "eur" ? Math.floor(p.qty * ref * f * 100) / 100 : Math.floor(p.qty * f * 1e4) / 1e4;
+    if (tr.side === "sell" && f === 1 && p) { tr.mode = "qty"; renderTrade(); $("#amt").value = p.qty; }
+    return updateSummary();
+  }
+  if (t.id === "go") return submitOrder();
+  if (t.id === "closeWelcome") { S.welcomeClosed = true; save(); return renderMarket(); }
+  if ((el = c("[data-cancel]"))) { S.orders = S.orders.filter((o) => o.id !== el.dataset.cancel); save(); toast("Ordre annulé."); return renderOrders(); }
+  if ((el = c("#learnTabs [data-l]"))) { learnTab = el.dataset.l; lessonIdx = null; return renderLearn(); }
+  if ((el = c("[data-lesson]"))) { lessonIdx = +el.dataset.lesson; renderLearn(); return window.scrollTo({ top: 0 }); }
+  if (c("[data-lesson-back]")) { lessonIdx = null; return renderLearn(); }
+  if (c("[data-lesson-done]")) {
+    const l = C.lessons[lessonIdx];
+    if (!S.lessons.includes(l.id)) { S.lessons.push(l.id); save(); checkTrophies(); }
+    lessonIdx = lessonIdx < C.lessons.length - 1 ? lessonIdx + 1 : null;
+    renderLearn(); return window.scrollTo({ top: 0 });
+  }
+  if (c("[data-quiz-start]")) { quiz = { i: 0, score: 0, qs: [...C.quiz].sort(() => Math.random() - 0.5) }; return renderQuiz(); }
+  if ((el = c("[data-ans]"))) return answerQuiz(+el.dataset.ans);
+  if (c("[data-quiz-next]")) { quiz.i++; return renderQuiz(); }
+  if (t.id === "resetBtn") {
+    const amt = +$("#resetAmount").value;
+    if (confirm(`Tout effacer et recommencer avec ${fmtE(amt)} ? (tes leçons et ton quiz sont conservés)`)) {
+      const keep = { lessons: S.lessons, quizBest: S.quizBest, favs: S.favs, settings: S.settings, welcomeClosed: true };
+      S = Object.assign(newState(amt), keep); snapshot(); save(); toast("Nouvelle partie lancée !", "ok"); renderAll();
+    }
+  }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "search") { query = e.target.value.trim(); renderMarket(); }
+  if (e.target.id === "amt" || e.target.id === "limitPx") updateSummary();
+  if (e.target.id?.startsWith("sim")) updateSim();
+});
+$("#sort").addEventListener("change", (e) => { sortBy = e.target.value; renderMarket(); });
+$("#setFees").addEventListener("change", (e) => { S.settings.fees = e.target.checked; save(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAsset(); });
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderAll, 200); });
+
+$("#tip").innerHTML = "💡 <b>Conseil :</b> " + C.tips[Math.floor(Math.random() * C.tips.length)];
+renderAll();
+loadData(true);
+setInterval(loadData, 60000);
+})();

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>BourseLab · Le jeu de trading virtuel</title>
+<meta name="description" content="Apprends la bourse en jouant avec 10 000 € virtuels et les vrais prix du CAC 40, du NASDAQ, du Dow Jones…" />
+<meta name="theme-color" content="#0b1020" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">📈</span><span>Bourse<b>Lab</b></span></div>
+  <nav class="tabs" id="tabs">
+    <button data-view="marche" class="active"><span>🌍</span>Marchés</button>
+    <button data-view="portefeuille"><span>💼</span>Portefeuille</button>
+    <button data-view="ordres"><span>📝</span>Ordres</button>
+    <button data-view="apprendre"><span>🎓</span>Apprendre</button>
+    <button data-view="trophees"><span>🏆</span>Trophées</button>
+  </nav>
+  <div class="top-cash" id="topCash"></div>
+</header>
+
+<div class="status" id="status"></div>
+
+<main>
+  <!-- MARCHÉS -->
+  <section id="view-marche" class="view active">
+    <div class="hero card" id="welcome" hidden>
+      <div>
+        <h1>Bienvenue sur BourseLab 👋</h1>
+        <p>Tu as <b>10 000 € virtuels</b> pour investir avec les <b>vrais prix</b> des marchés (CAC 40, NASDAQ, Dow Jones…). Aucun vrai argent n'est en jeu : c'est le meilleur endroit pour apprendre !</p>
+        <ol>
+          <li>Choisis une action ou un indice dans la liste ci-dessous.</li>
+          <li>Clique dessus pour voir son graphique, lis sa description, puis <b>achète</b>.</li>
+          <li>Reviens plus tard voir si tu as gagné ou perdu dans <b>Portefeuille</b>.</li>
+        </ol>
+        <p class="muted">Tu débutes ? Commence par l'onglet <b>🎓 Apprendre</b>.</p>
+      </div>
+      <div class="hero-actions">
+        <button class="btn primary" data-goto="apprendre">🎓 Apprendre les bases</button>
+        <button class="btn ghost" id="closeWelcome">Je commence à jouer</button>
+      </div>
+    </div>
+
+    <div class="indices" id="indexStrip"></div>
+
+    <div class="toolbar">
+      <div class="chips" id="filters">
+        <button data-f="all" class="chip active">Tout</button>
+        <button data-f="index" class="chip">Indices</button>
+        <button data-f="France" class="chip">🇫🇷 France</button>
+        <button data-f="USA" class="chip">🇺🇸 USA</button>
+        <button data-f="crypto" class="chip">🪙 Crypto</button>
+        <button data-f="fav" class="chip">⭐ Favoris</button>
+      </div>
+      <div class="toolbar-right">
+        <select id="sort">
+          <option value="default">Tri : par défaut</option>
+          <option value="up">Plus fortes hausses</option>
+          <option value="down">Plus fortes baisses</option>
+          <option value="name">Nom A→Z</option>
+        </select>
+        <input id="search" type="search" placeholder="🔎 Rechercher (ex : Apple, LVMH)" />
+      </div>
+    </div>
+    <div class="tip card" id="tip"></div>
+    <div class="grid" id="assetGrid"></div>
+  </section>
+
+  <!-- PORTEFEUILLE -->
+  <section id="view-portefeuille" class="view">
+    <div class="kpis" id="kpis"></div>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-head"><h2>Évolution de ton portefeuille</h2><span class="muted small">enregistrée à chaque visite</span></div>
+        <div id="perfChart" class="chart-box"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Répartition <span class="term" data-term="Diversification">ⓘ</span></h2></div>
+        <div id="alloc"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Mes <span class="term" data-term="Position">positions</span></h2></div>
+      <div id="positions"></div>
+    </div>
+  </section>
+
+  <!-- ORDRES -->
+  <section id="view-ordres" class="view">
+    <div class="card">
+      <div class="card-head"><h2>Ordres en attente</h2><span class="muted small">exécutés automatiquement quand le prix est atteint</span></div>
+      <div id="pending"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Historique des opérations</h2></div>
+      <div id="history"></div>
+    </div>
+  </section>
+
+  <!-- APPRENDRE -->
+  <section id="view-apprendre" class="view">
+    <div class="learn-head card">
+      <div>
+        <h1>🎓 Apprendre la bourse</h1>
+        <p>13 petites leçons de 2 minutes, un quiz pour te tester et un lexique. Les mots <span class="term" data-term="Volatilité">soulignés</span> s'expliquent quand tu passes dessus ou que tu cliques.</p>
+      </div>
+      <div class="progress-ring" id="learnProgress"></div>
+    </div>
+    <div class="subtabs" id="learnTabs">
+      <button data-l="lessons" class="chip active">📚 Leçons</button>
+      <button data-l="quiz" class="chip">❓ Quiz</button>
+      <button data-l="glossary" class="chip">📖 Lexique</button>
+      <button data-l="sim" class="chip">🧮 Simulateur d'intérêts composés</button>
+    </div>
+    <div id="learnBody"></div>
+  </section>
+
+  <!-- TROPHÉES -->
+  <section id="view-trophees" class="view">
+    <div class="card">
+      <div class="card-head"><h2>🏆 Trophées</h2><span class="muted small" id="trophyCount"></span></div>
+      <div class="trophies" id="trophies"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>⚙️ Réglages</h2></div>
+      <div class="settings">
+        <label class="switch-row"><input type="checkbox" id="setFees" /> <span>Frais de courtage réalistes (0,1 %, minimum 1 €)</span></label>
+        <div class="reset-row">
+          <span>Recommencer une partie avec</span>
+          <select id="resetAmount"><option>1000</option><option>5000</option><option selected>10000</option><option>50000</option><option>100000</option></select>
+          <span>€</span>
+          <button class="btn danger" id="resetBtn">Recommencer à zéro</button>
+        </div>
+        <p class="muted small">Ta partie est sauvegardée dans ce navigateur (sur cet appareil uniquement).</p>
+      </div>
+    </div>
+    <p class="disclaimer">BourseLab est un jeu éducatif. Aucun argent réel n'est utilisé et rien ici n'est un conseil en investissement. Prix fournis par Yahoo Finance, avec un léger retard.</p>
+  </section>
+</main>
+
+<!-- Fiche d'un actif -->
+<div class="modal" id="assetModal" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true">
+    <button class="modal-x" data-close aria-label="Fermer">✕</button>
+    <div id="assetDetail"></div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip" hidden></div>
+<div class="toasts" id="toasts"></div>
+
+<script src="content.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
