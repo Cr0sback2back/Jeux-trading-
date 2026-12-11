@@ -1,7 +1,8 @@
 """Récupère les prix (Yahoo Finance via la bibliothèque yfinance, gratuit, sans clé)
 et écrit le fichier JSON lu par le jeu. Lancé automatiquement par GitHub Actions."""
 import json, math, os, sys, time
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import yfinance as yf
 
@@ -107,11 +108,15 @@ def one(sym, name, typ, region):
     price = float(price) / div if price else (intra[-1][1] if intra else daily[-1][1])
     mtime = ts(meta.get("regularMarketTime")) or (intra[-1][0] if intra else int(time.time()))
     # Clôture de la veille = dernière clôture journalière avant le jour de la dernière cotation
-    today = datetime.fromtimestamp(mtime, timezone.utc).date()
+    try:
+        tz = ZoneInfo(meta.get("exchangeTimezoneName") or "UTC")
+    except Exception:  # noqa: BLE001
+        tz = ZoneInfo("UTC")
+    today = datetime.fromtimestamp(mtime, tz).date()
     prev = meta.get("chartPreviousClose")
     prev = float(prev) / div if prev else None
     for t, v in reversed(daily):
-        if datetime.fromtimestamp(t, timezone.utc).date() < today:
+        if datetime.fromtimestamp(t, tz).date() < today:
             prev = v
             break
     tp = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
