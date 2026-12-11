@@ -36,6 +36,14 @@ jobs:
       - name: Vérifier le fichier de prix
         run: |
           python -c "import json; d=json.load(open('_site/data/prices.json')); print(len(d['assets']), 'actifs, échecs:', d['failed'], d['fx']); [print(a['symbol'], a['price'], a['prevClose'], a['currency'], a['open'], len(a['intraday']), len(a['daily'])) for a in d['assets']]"
+      - name: Tester tous les boutons du jeu (seulement quand le code change)
+        if: github.event_name == 'push'
+        run: |
+          npm install --no-save --silent playwright@1
+          npx playwright install --with-deps chromium > /dev/null
+          (cd _site && python -m http.server 8765 > /dev/null 2>&1 &)
+          sleep 2
+          node tests/smoke.js http://localhost:8765/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

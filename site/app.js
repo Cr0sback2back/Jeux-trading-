@@ -503,7 +503,7 @@ function renderTrade() {
     stop: "Filet de sécurité : vente automatique si le prix tombe à ce niveau ou en dessous.",
   }[tr.type];
   el.innerHTML = `
-    <div class="seg"><button class="buy ${tr.side === "buy" ? "active" : ""}" data-side="buy">Acheter</button><button class="sell ${tr.side === "sell" ? "active" : ""}" data-side="sell" ${p ? "" : "disabled title='Tu ne possèdes pas cet actif'"}>Vendre</button></div>
+    <div class="seg"><button class="buy ${tr.side === "buy" ? "active" : ""}" data-side="buy">Acheter</button><button class="sell ${tr.side === "sell" ? "active" : ""} ${p ? "" : "na"}" data-side="sell">Vendre</button></div>
     <div class="seg ${types.length === 3 ? "three" : "mode"}" style="grid-template-columns:repeat(${types.length},1fr)">${types.map(([k, l]) => `<button data-type="${k}" class="${tr.type === k ? "active" : ""}">${l}</button>`).join("")}</div>
     <div class="help" style="margin:-4px 0 10px">${typeHelp}</div>
     ${!open && tr.type === "market" ? `<div class="warnbox">🌙 Le marché est fermé. Ton ordre sera exécuté automatiquement à la réouverture, au premier prix disponible.</div>` : ""}
@@ -539,12 +539,15 @@ function updateSummary() {
     <div><span>Prix ${tr.type === "market" ? "actuel" : "visé"} (en €)</span><span>${fmtE(o.refEUR)}</span></div>
     <div><span><span class="term" data-term="Frais de courtage">Frais</span></span><span>${fmtE(o.fee)}</span></div>
     <div class="total"><span>${tr.side === "buy" ? "Total à payer" : "Tu recevras"}</span><span>${fmtE(total)}</span></div>${warn}`;
-  $("#go").disabled = !(o.qty > 0) || !!warn;
+  $("#go").classList.toggle("soft", !(o.qty > 0) || !!warn);
+  return warn;
 }
 
 function submitOrder() {
   const o = readOrder(), a = o.a;
-  if (!(o.qty > 0)) return;
+  if (!(o.qty > 0)) { $("#amt").focus(); return toast(tr.mode === "eur" ? "✏️ Écris d'abord le montant en euros (ou clique sur 10 %, 25 %…)." : "✏️ Écris d'abord le nombre de parts (ou clique sur 10 %, 25 %…).", "err"); }
+  if (tr.side === "buy" && o.gross + o.fee > S.cash + 1e-6) return toast(`❌ Pas assez d'argent disponible : il te faut ${fmtE(o.gross + o.fee)} et tu as ${fmtE(S.cash)}.`, "err");
+  if (tr.side === "sell" && (!o.p || o.qty > o.p.qty + 1e-9)) return toast(`❌ Tu n'as que ${fmtQ(o.p ? o.p.qty : 0)} part(s) à vendre.`, "err");
   if (tr.type !== "market" && !(o.lim > 0)) return toast("Indique un prix valide.", "err");
   if (tr.type === "market" && isOpen(a)) {
     const err = execute(a.symbol, tr.side, o.qty);
@@ -684,7 +687,10 @@ document.addEventListener("click", (e) => {
   if ((el = c("[data-sym]"))) return openAsset(el.dataset.sym);
   if ((el = c("#filters [data-f]"))) { filter = el.dataset.f; $$("#filters .chip").forEach((b) => b.classList.toggle("active", b === el)); return renderMarket(); }
   if ((el = c("[data-r]"))) { range = el.dataset.r; $$("#ranges button").forEach((b) => b.classList.toggle("active", b === el)); return renderDetail(false); }
-  if ((el = c("[data-side]"))) { if (el.disabled) return; tr.side = el.dataset.side; return renderTrade(); }
+  if ((el = c("[data-side]"))) {
+    if (el.dataset.side === "sell" && !S.positions[openSym]) return toast(`Tu ne possèdes pas encore ${BY[openSym]?.name || "cet actif"} : achète-en d'abord pour pouvoir le vendre.`, "err");
+    tr.side = el.dataset.side; return renderTrade();
+  }
   if ((el = c("[data-type]"))) { tr.type = el.dataset.type; return renderTrade(); }
   if ((el = c("[data-mode]"))) { tr.mode = el.dataset.mode; return renderTrade(); }
   if ((el = c("[data-q]"))) {
