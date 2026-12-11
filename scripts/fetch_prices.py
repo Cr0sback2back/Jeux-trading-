@@ -69,10 +69,19 @@ def series(df, div=1.0):
     return out
 
 
+def ts(x):
+    """Convertit une date (nombre, Timestamp pandas ou datetime) en secondes Unix."""
+    if x is None:
+        return None
+    if hasattr(x, "timestamp"):
+        return int(x.timestamp())
+    return int(x)
+
+
 def history(tk, **kw):
     for attempt in range(3):
         try:
-            df = tk.history(auto_adjust=False, actions=False, raise_errors=True, **kw)
+            df = tk.history(auto_adjust=False, actions=False, **kw)
             if not df.empty:
                 return df
         except Exception as e:  # noqa: BLE001
@@ -96,7 +105,7 @@ def one(sym, name, typ, region):
     daily = series(daily_df, div)
     price = meta.get("regularMarketPrice")
     price = float(price) / div if price else (intra[-1][1] if intra else daily[-1][1])
-    mtime = int(meta.get("regularMarketTime") or (intra[-1][0] if intra else time.time()))
+    mtime = ts(meta.get("regularMarketTime")) or (intra[-1][0] if intra else int(time.time()))
     # Clôture de la veille = dernière clôture journalière avant le jour de la dernière cotation
     today = datetime.fromtimestamp(mtime, timezone.utc).date()
     prev = meta.get("chartPreviousClose")
@@ -109,7 +118,7 @@ def one(sym, name, typ, region):
     return {
         "symbol": sym, "name": name, "type": typ, "region": region,
         "currency": cur, "price": round(price, 4), "prevClose": prev, "time": mtime,
-        "open": {"start": int(tp["start"]), "end": int(tp["end"])} if tp.get("start") else None,
+        "open": {"start": ts(tp["start"]), "end": ts(tp["end"])} if tp.get("start") is not None else None,
         "exchangeTz": meta.get("exchangeTimezoneName"),
         "intraday": intra, "daily": daily,
     }
