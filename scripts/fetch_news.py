@@ -36,6 +36,10 @@ TAGS = {
 }
 
 
+# Pages de cotation ou de forum qui ne sont pas de vraies actualités
+JUNK = re.compile(r"cours action|cotation bourse|cours de bourse|cours de l.action .* en temps réel|^cours |forum|historique des cours", re.I)
+
+
 def tags_of(title):
     t = title.lower()
     return [k for k, rx in TAGS.items() if re.search(rx, t)][:3]
@@ -73,7 +77,7 @@ def _gnews(query, n=8):
             d = int(parsedate_to_datetime(it.findtext("pubDate")).timestamp())
         except Exception:  # noqa: BLE001
             d = NOW
-        if NOW - d > MAX_AGE or not title:
+        if NOW - d > MAX_AGE or not title or JUNK.search(title):
             continue
         items.append({"t": title, "s": src, "l": it.findtext("link"), "d": d, "tags": tags_of(title)})
     items.sort(key=lambda x: -x["d"])
