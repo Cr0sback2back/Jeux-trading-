@@ -90,6 +90,13 @@ async function run(name, ctxOpts) {
   console.log(name, "actions par filtre :", JSON.stringify(counts));
   if (counts["CAC 40"] < 36 || counts["Dow Jones"] < 27 || counts["NASDAQ 100"] < 90) bad(`${W}: il manque des actions dans les filtres`);
   await click(page, '#filters [data-f="all"]', W);
+  // Hausses / baisses du jour et question du jour
+  if ((await page.locator("#movers .member").count()) < 10) bad(`${W}: les plus fortes hausses/baisses ne s'affichent pas`);
+  await click(page, "#movers .member", W);
+  if (!(await page.locator("#assetModal").isVisible())) bad(`${W}: une forte hausse n'ouvre pas sa fiche`);
+  await page.keyboard.press("Escape");
+  await click(page, "[data-qday]", W);
+  if (!(await page.locator("#qday .help").count())) bad(`${W}: la question du jour ne donne pas la réponse`);
   // Achats sur différents actifs
   for (const sym of ["AAPL", "MC.PA", "BTC-EUR", "^FCHI"]) {
     await click(page, `.asset[data-sym="${sym}"]`, W);
@@ -104,6 +111,7 @@ async function run(name, ctxOpts) {
     const v = await page.inputValue("#amt");
     if (!(parseFloat(v) > 0)) bad(`${W}: le bouton 10 % ne remplit pas le montant (${sym})`);
     if (await page.locator("#go.soft").count()) bad(`${W}: bouton Acheter désactivé pour ${sym} avec montant ${v}`);
+    if (!(await page.locator("#summary .risk").count())) bad(`${W}: l'aperçu du risque ne s'affiche pas (${sym})`);
     await click(page, "#go", W);
     await page.waitForTimeout(200);
     await page.keyboard.press("Escape");
@@ -137,6 +145,7 @@ async function run(name, ctxOpts) {
     if (!(await page.locator("#assetModal").isVisible())) bad(`${W}: une ligne du portefeuille n'ouvre pas la fiche`);
     await page.keyboard.press("Escape");
   }
+  if (!(await page.locator("#bench .bench-row").count())) bad(`${W}: la comparaison avec le marché ne s'affiche pas`);
   await click(page, '#tabs [data-view="ordres"]', W);
   if (await page.locator("[data-cancel]").count()) await click(page, "[data-cancel]", W);
   // Apprendre
@@ -154,6 +163,8 @@ async function run(name, ctxOpts) {
   // Trophées & réglages
   await click(page, '#tabs [data-view="trophees"]', W);
   await click(page, "#setFees", W);
+  await click(page, "#exportBtn", W);
+  if (!(await page.inputValue("#saveCode")).length) bad(`${W}: le code de sauvegarde est vide`);
   await click(page, "#resetBtn", W);
   const st2 = await page.evaluate(() => JSON.parse(localStorage["boursolab.v1"]));
   if (Object.keys(st2.positions).length) bad(`${W}: « Recommencer à zéro » n'a pas vidé le portefeuille`);

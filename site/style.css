@@ -237,3 +237,24 @@ tr.click{cursor:pointer} tr.click:hover td{background:rgba(124,92,255,.07)}
   .toasts{left:12px;right:12px;bottom:84px}
   .learn-head{flex-direction:column;align-items:flex-start}
 }
+
+/* Améliorations */
+.movers{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:12px}
+.movers .card{margin-bottom:12px}
+.mv-list{display:flex;flex-direction:column;gap:6px}
+.small-ans{gap:6px}.small-ans button{padding:8px 12px;font-size:.9rem}
+.bench-row{display:grid;grid-template-columns:90px 1fr 80px;align-items:center;gap:10px;padding:6px 0}
+.bench-row.me span{font-weight:800}
+.bench-row b{text-align:right}
+.bench-bar{height:10px;background:var(--bg);border-radius:99px;position:relative}
+.bench-bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--muted)}
+.bench-bar i{position:absolute;top:0;bottom:0;border-radius:99px}
+.bench-bar i.pos{left:50%;background:var(--up)}
+.bench-bar i.neg{right:50%;background:var(--down)}
+.summary .risk{display:block;margin-top:8px;padding:8px;border-radius:8px;background:rgba(124,92,255,.1);font-size:.82rem;line-height:1.5}
+#saveCode{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--muted);padding:8px;font-size:.75rem}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:300;overflow:hidden}
+.confetti i{position:absolute;top:-12px;width:8px;height:14px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{to{top:105vh;transform:rotate(720deg)}}
+@media (max-width:900px){.movers{grid-template-columns:1fr 1fr}.movers .qday{grid-column:1/-1}}
+@media (max-width:560px){.movers{grid-template-columns:1fr}}
