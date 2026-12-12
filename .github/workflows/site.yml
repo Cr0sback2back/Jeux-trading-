@@ -41,6 +41,9 @@ jobs:
         run: |
           python -c "import json; d=json.load(open('_site/data/prices.json')); print(len(d['assets']), 'actifs, échecs:', d['failed'], d['fx']); [print(a['symbol'], a['price'], a['prevClose'], a['currency'], a['open'], len(a['spark'])) for a in d['assets'][:15]]"
           ls _site/data/history | wc -l; du -sh _site/data/prices.json _site/data/daily.json _site/data/history
+      - name: Vérifier la base des comptes en ligne
+        if: github.event_name == 'push'
+        run: python scripts/check_supabase.py
       - name: Tester tous les boutons du jeu (seulement quand le code change)
         if: github.event_name == 'push'
         run: |
