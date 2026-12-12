@@ -27,7 +27,7 @@
     <button data-view="apprendre"><span>🎓</span>Apprendre</button>
     <button data-view="trophees"><span>🏆</span>Trophées</button>
   </nav>
-  <div class="top-cash" id="topCash"></div>
+  <div class="top-right"><button class="account-chip" id="accountChip" title="Changer de joueur / compte"></button><div class="top-cash" id="topCash"></div></div>
 </header>
 
 <div class="status" id="status"></div>
@@ -147,6 +147,10 @@
       <div class="card-head"><h2>🏆 Trophées</h2><span class="muted small" id="trophyCount"></span></div>
       <div class="trophies" id="trophies"></div>
     </div>
+    <div class="card" id="leaderboard" hidden>
+      <div class="card-head"><h2>🏅 Classement des joueurs</h2><button class="btn small ghost" id="accountChip2" onclick="document.getElementById('accountChip').click()">👤 Mon compte</button></div>
+      <div id="leaderBody"></div>
+    </div>
     <div class="card">
       <div class="card-head"><h2>⚙️ Réglages</h2></div>
       <div class="settings">
@@ -176,9 +180,19 @@
   </div>
 </div>
 
+<!-- Joueurs et comptes -->
+<div class="modal" id="accountModal" hidden>
+  <div class="modal-backdrop" data-close-account></div>
+  <div class="modal-card" role="dialog" aria-modal="true" style="width:min(560px,100%)">
+    <button class="modal-x" data-close-account aria-label="Fermer">✕</button>
+    <div id="accountBody"></div>
+  </div>
+</div>
+
 <div class="tooltip" id="tooltip" hidden></div>
 <div class="toasts" id="toasts"></div>
 
+<script src="config.js"></script>
 <script src="content.js"></script>
 <script src="app.js"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>

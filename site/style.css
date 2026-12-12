@@ -279,3 +279,15 @@ tr.click{cursor:pointer} tr.click:hover td{background:rgba(124,92,255,.07)}
 #view-actus .two-col{grid-template-columns:3fr 2fr;align-items:start}
 @media (max-width:900px){#view-actus .two-col{grid-template-columns:1fr}#view-actus .two-col>div:last-child{order:-1}}
 @media (max-width:760px){.tabs button{font-size:.62rem;padding:6px 2px}}
+
+/* Joueurs et comptes */
+.top-right{display:flex;align-items:center;gap:12px}
+.account-chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font-weight:700;font-size:.88rem;color:var(--text);white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.account-chip:hover{border-color:var(--accent)}
+.profiles{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.profile{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.profile.on{border-color:var(--accent)}
+.profile b{flex:1}
+.pf-ic{font-size:1.3rem}
+tr.me-row td{background:rgba(124,92,255,.15)}
+@media (max-width:760px){.top-right{margin-left:auto;gap:8px}.account-chip{max-width:120px;padding:5px 10px}.top-cash{font-size:.75rem}.brand span:last-child{display:none}}

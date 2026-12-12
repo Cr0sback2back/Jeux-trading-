@@ -34,3 +34,12 @@ pendant 60 jours. Si les prix ne bougent plus, va dans l'onglet **Actions**, cho
 « Mettre à jour les prix et publier le jeu » et clique sur **Enable workflow** / **Run workflow**.
 
 *Jeu éducatif : aucun argent réel, et rien ici n'est un conseil en investissement.*
+
+## 👥 Plusieurs joueurs
+
+- **Sur un même appareil** : bouton 👤 en haut à droite → « Ajouter un joueur ». Chaque joueur a sa propre partie.
+- **Comptes en ligne + classement** (facultatif, gratuit avec [Supabase](https://supabase.com)) :
+  1. Crée un projet Supabase (région Europe, offre gratuite).
+  2. Dans **SQL Editor**, colle le contenu de [`supabase/setup.sql`](supabase/setup.sql) puis clique sur **Run**.
+  3. Dans **Authentication → Sign In / Providers → Email**, désactive **Confirm email**.
+  4. Copie l'**URL du projet** et la **clé publique** (anon / publishable) dans [`site/config.js`](site/config.js).

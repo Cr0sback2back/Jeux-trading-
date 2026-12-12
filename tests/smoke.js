@@ -9,7 +9,7 @@ const bad = (m) => { problems.push(m); console.log("❌", m); };
 async function checkHits(page, where) {
   const blocked = await page.evaluate(() => {
     const out = [];
-    const modal = document.querySelector("#assetModal:not([hidden]) .modal-card");
+    const modal = document.querySelector(".modal:not([hidden]) .modal-card");
     const root = modal || document;
     const els = root.querySelectorAll("button, select, input, .asset, .idx, .lesson-card, tr.click, .term");
     for (const el of els) {
@@ -39,7 +39,7 @@ async function run(name, ctxOpts) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => bad(`${name}: erreur JavaScript : ${e.message}`));
-  page.on("dialog", (d) => d.accept());
+  page.on("dialog", (d) => { if (d.type() === "confirm") d.accept().catch(() => {}); });
   await page.goto(URL);
   await page.waitForSelector(".asset", { timeout: 15000 });
   const W = `${name}`;
@@ -172,6 +172,24 @@ async function run(name, ctxOpts) {
   await page.fill("#simYears", "30");
   await click(page, '#learnTabs [data-l="lessons"]', W);
   await click(page, ".term", W);
+  // Joueurs : ajouter un 2e joueur, vérifier que sa partie est séparée, revenir au 1er
+  await click(page, "#accountChip", W);
+  if (!(await page.locator("#accountModal").isVisible())) bad(`${W}: le bouton joueur n'ouvre pas la fenêtre`);
+  await checkHits(page, `${W} fenêtre joueurs`);
+  page.once("dialog", (d) => d.accept("Alice"));
+  await Promise.all([page.waitForNavigation(), page.locator("#addProfile").click()]);
+  await page.waitForSelector(".asset");
+  if (!(await page.locator("#accountChip").innerText()).includes("Alice")) bad(`${W}: le nouveau joueur n'est pas sélectionné`);
+  const cashAlice = await page.evaluate(() => { const P = JSON.parse(localStorage["boursolab.profiles"]); return JSON.parse(localStorage["boursolab.v1:" + P.current] || "{}").cash; });
+  if (cashAlice !== undefined && cashAlice !== 10000) bad(`${W}: le nouveau joueur ne démarre pas avec 10 000 €`);
+  await click(page, "#accountChip", W);
+  await Promise.all([page.waitForNavigation(), page.locator("[data-profile]").first().click()]);
+  await page.waitForSelector(".asset");
+  const back = await page.evaluate(() => JSON.parse(localStorage["boursolab.profiles"]).current);
+  if (back !== "default") bad(`${W}: impossible de revenir au premier joueur`);
+  await click(page, "#accountChip", W);
+  await click(page, "[data-delprofile]:not([data-delprofile='default'])", W);
+  await page.keyboard.press("Escape");
   // Trophées & réglages
   await click(page, '#tabs [data-view="trophees"]', W);
   await click(page, "#setFees", W);
