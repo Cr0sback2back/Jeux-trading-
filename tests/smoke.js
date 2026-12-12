@@ -16,6 +16,7 @@ async function checkHits(page, where) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
       if (getComputedStyle(el).visibility === "hidden") continue;
+      if (el.closest("details:not([open])") && !el.closest("summary")) continue; // contenu replié
       if (modal) { const m = modal.getBoundingClientRect(); if (r.top < m.top || r.bottom > m.bottom) continue; } // caché par le défilement de la fiche
       const x = Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2));
       const y = Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2));
@@ -134,7 +135,7 @@ async function run(name, ctxOpts) {
   } else bad(`${W}: aucune position après les achats`);
 
   // Onglets
-  for (const v of ["portefeuille", "ordres", "apprendre", "trophees", "marche"]) {
+  for (const v of ["portefeuille", "ordres", "actus", "apprendre", "trophees", "marche"]) {
     await click(page, `#tabs [data-view="${v}"]`, W);
     if (!(await page.locator(`#view-${v}`).isVisible())) bad(`${W}: l'onglet ${v} ne s'affiche pas`);
     await checkHits(page, `${W} onglet ${v}`);
@@ -148,13 +149,24 @@ async function run(name, ctxOpts) {
   if (!(await page.locator("#bench .bench-row").count())) bad(`${W}: la comparaison avec le marché ne s'affiche pas`);
   await click(page, '#tabs [data-view="ordres"]', W);
   if (await page.locator("[data-cancel]").count()) await click(page, "[data-cancel]", W);
+  // Actus
+  await click(page, '#tabs [data-view="actus"]', W);
+  await page.waitForTimeout(800);
+  if (!(await page.locator("#actusBody .ev, #actusBody .news").count())) bad(`${W}: l'onglet Actus est vide`);
+  if (await page.locator("#actusBody .ev").count()) { await click(page, "#actusBody .ev summary", W); }
+  if (await page.locator("#actusBody .tag").count()) await click(page, "#actusBody .tag", W);
+  if (await page.locator("#actusBody .chip-mini").count()) { await click(page, "#actusBody .chip-mini", W); await page.waitForTimeout(600); if (!(await page.locator("#assetNews .about").count())) bad(`${W}: les actus ne s'affichent pas dans la fiche`); await page.keyboard.press("Escape"); }
+  await click(page, '#tabs [data-view="actus"]', W);
+  await click(page, "[data-goto-lesson]", W);
+  if (!(await page.locator(".lesson h1").count())) bad(`${W}: le lien vers la leçon sur les infos ne marche pas`);
+  await click(page, "[data-lesson-back]", W);
   // Apprendre
   await click(page, '#tabs [data-view="apprendre"]', W);
   await click(page, '[data-lesson="0"]', W);
-  for (let i = 0; i < 13; i++) await click(page, "[data-lesson-done]", W);
+  while (await page.locator("[data-lesson-done]").count()) { await page.locator("[data-lesson-done]").click(); await page.waitForTimeout(50); }
   await click(page, '#learnTabs [data-l="quiz"]', W);
   await click(page, "[data-quiz-start]", W);
-  for (let i = 0; i < 15; i++) { await click(page, '[data-ans="1"]', W); await click(page, "[data-quiz-next]", W); }
+  while (await page.locator("[data-ans]").count()) { await click(page, '[data-ans="1"]', W); await click(page, "[data-quiz-next]", W); }
   await click(page, '#learnTabs [data-l="glossary"]', W);
   await click(page, '#learnTabs [data-l="sim"]', W);
   await page.fill("#simYears", "30");

@@ -189,8 +189,9 @@ const TROPHIES = [
   { id: "student", ic: "📚", t: "Bon élève", d: "Terminer 5 leçons" },
   { id: "graduate", ic: "🎓", t: "Diplômé", d: "Terminer toutes les leçons" },
   { id: "streak3", ic: "🔥", t: "Régulier", d: "Réussir la question du jour 3 jours de suite" },
-  { id: "quiz80", ic: "✅", t: "Quiz réussi", d: "Avoir au moins 12/15 au quiz" },
-  { id: "quiz100", ic: "🧠", t: "Sans faute", d: "Avoir 15/15 au quiz" },
+  { id: "quiz80", ic: "✅", t: "Quiz réussi", d: "Avoir au moins 80 % de bonnes réponses au quiz" },
+  { id: "quiz100", ic: "🧠", t: "Sans faute", d: "Faire un sans-faute au quiz" },
+  { id: "news5", ic: "📰", t: "Bien informé", d: "Lire 5 actualités" },
 ];
 function checkTrophies() {
   const got = (id) => { if (!S.trophies[id]) { S.trophies[id] = Date.now(); const tr = TROPHIES.find((x) => x.id === id); toast(`🏆 Trophée débloqué : ${tr.ic} ${tr.t}`, "gold"); confetti(); } };
@@ -221,7 +222,8 @@ function checkTrophies() {
   if (S.lessons.length >= 5) got("student");
   if (S.lessons.length >= C.lessons.length) got("graduate");
   if ((S.qstreak || 0) >= 3) got("streak3");
-  if (S.quizBest >= 12) got("quiz80");
+  if (S.quizBest >= Math.ceil(C.quiz.length * 0.8)) got("quiz80");
+  if ((S.newsRead || 0) >= 5) got("news5");
   if (S.quizBest >= C.quiz.length) got("quiz100");
   save();
 }
@@ -536,8 +538,10 @@ function renderDetail(full) {
         </div>
         <div class="trade" id="trade"></div>
       </div>
-      <div id="members"></div>`;
+      <div id="members"></div>
+      <div id="assetNews"></div>`;
     renderMembers(a);
+    renderAssetNews(a);
     if (!HIST[a.symbol] || Date.now() - HIST[a.symbol].at > 120000) loadHist(a).then(() => { if (openSym === a.symbol) renderDetail(false); });
   }
   $("#dPrice").textContent = priceStr(a);
@@ -646,6 +650,98 @@ function submitOrder() {
   renderAll(); renderDetail(true);
 }
 
+// ---------- Actualités ----------
+let NEWS = null, newsAt = 0;
+async function loadNews() {
+  if (NEWS && Date.now() - newsAt < 300000) return NEWS;
+  try {
+    const r = await fetch("data/news.json?t=" + Math.floor(Date.now() / 300000));
+    if (!r.ok) throw new Error();
+    NEWS = await r.json(); newsAt = Date.now();
+  } catch { if (!NEWS) NEWS = { market: [], bySym: {}, earnings: {}, err: true }; }
+  return NEWS;
+}
+const ago = (d) => {
+  const m = Math.round((Date.now() / 1000 - d) / 60);
+  if (m < 60) return `il y a ${Math.max(1, m)} min`;
+  if (m < 1440) return `il y a ${Math.round(m / 60)} h`;
+  const j = Math.round(m / 1440); return `il y a ${j} jour${j > 1 ? "s" : ""}`;
+};
+function newsItem(x, sym) {
+  const a = sym && BY[sym];
+  return `<div class="news">
+    <a href="${esc(x.l)}" target="_blank" rel="noopener" data-newsread>${esc(x.t)}</a>
+    <div class="news-meta">${a ? `<button class="chip-mini" data-sym="${a.symbol}">${esc(a.name)}</button>` : ""}<span>${esc(x.s || "")}</span><span>· ${ago(x.d)}</span>
+    ${(x.tags || []).map((t) => C.tags[t] ? `<span class="tag" data-tag="${t}">${C.tags[t].ic} ${C.tags[t].n}</span>` : "").join("")}</div></div>`;
+}
+function upcomingEvents(days = 21) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const lim = new Date(today.getTime() + days * 864e5);
+  const ev = C.events.map((e) => ({ ...e }));
+  // Rapport sur l'emploi américain : en général le 1er vendredi du mois, 14h30
+  for (let m = 0; m < 2; m++) {
+    const d = new Date(today.getFullYear(), today.getMonth() + m, 1);
+    while (d.getDay() !== 5) d.setDate(d.getDate() + 1);
+    if (d.getDate() <= 2) d.setDate(d.getDate() + 7); // jour férié ou trop tôt : publication décalée d'une semaine
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    ev.push({ d: iso, h: "14:30", type: "emploi", t: "Chiffres de l'emploi aux États-Unis (date habituelle)", ic: "👷" });
+  }
+  for (const [sym, d] of Object.entries((NEWS && NEWS.earnings) || {})) {
+    const a = BY[sym]; if (a) ev.push({ d, type: "resultats", t: `Résultats de ${a.name}`, ic: "📊", sym });
+  }
+  return ev.map((e) => ({ ...e, date: new Date(e.d + "T00:00:00") }))
+    .filter((e) => e.date >= today && e.date <= lim)
+    .sort((x, y) => x.date - y.date || (x.sym ? 1 : 0) - (y.sym ? 1 : 0));
+}
+function eventsHtml(list) {
+  if (!list.length) return `<div class="empty small">Pas de grand rendez-vous prévu dans les 3 prochaines semaines.</div>`;
+  let html = "", last = "";
+  for (const e of list) {
+    const day = e.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    if (day !== last) { html += `<div class="ev-day">${day}</div>`; last = day; }
+    const own = e.sym && S.positions[e.sym];
+    html += `<details class="ev ${own ? "own" : ""}"><summary><span>${e.ic}</span><b>${esc(e.t)}</b>${e.h ? `<span class="muted small">${e.h}</span>` : ""}${own ? `<span class="badge own">dans ton portefeuille</span>` : ""}</summary>
+      <div class="help">${C.eventHelp[e.type] || ""}${e.sym ? ` <button class="linkish" data-sym="${e.sym}">Voir la fiche →</button>` : ""}</div></details>`;
+  }
+  return html;
+}
+async function renderActus() {
+  const box = $("#actusBody");
+  const n = await loadNews();
+  if (currentView !== "actus") return;
+  const ev = upcomingEvents();
+  const mine = [...new Set([...Object.keys(S.positions), ...S.favs])];
+  const mineNews = mine.flatMap((s) => (n.bySym[s] || []).map((x) => ({ x, s }))).sort((a, b) => b.x.d - a.x.d).slice(0, 12);
+  const all = Object.entries(n.bySym).filter(([s]) => BY[s] && BY[s].type === "stock")
+    .flatMap(([s, l]) => l.slice(0, 2).map((x) => ({ x, s }))).sort((a, b) => b.x.d - a.x.d).slice(0, 25);
+  const tagCount = {};
+  for (const x of [...n.market, ...all.map((y) => y.x)]) for (const t of x.tags || []) tagCount[t] = (tagCount[t] || 0) + 1;
+  const hot = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  box.innerHTML = `
+    ${n.err ? `<div class="warnbox">Les actualités ne sont pas encore disponibles. Elles arrivent quelques minutes après la mise à jour du jeu.</div>` : ""}
+    ${hot.length ? `<div class="card"><div class="card-head"><h2>🔥 Les sujets du moment</h2></div><div class="hot">${hot.map(([t, c]) => `<div class="hot-item"><div class="hot-h">${C.tags[t].ic} <b>${C.tags[t].n}</b> <span class="muted small">${c} info${c > 1 ? "s" : ""}</span></div><div class="small">${C.tags[t].e}</div></div>`).join("")}</div></div>` : ""}
+    <div class="two-col">
+      <div>
+        ${mine.length ? `<div class="card"><div class="card-head"><h2>💼 Infos sur tes actions et favoris</h2></div>${mineNews.length ? mineNews.map((y) => newsItem(y.x, y.s)).join("") : `<div class="empty small">Pas d'info récente sur tes actions.</div>`}</div>` : ""}
+        <div class="card"><div class="card-head"><h2>🗞️ Le marché en ce moment</h2>${n.updated ? `<span class="muted small">mis à jour ${ago(n.updated)}</span>` : ""}</div>${n.market.length ? n.market.slice(0, 15).map((x) => newsItem(x)).join("") : `<div class="empty small">Aucune actualité pour l'instant.</div>`}</div>
+        <div class="card"><div class="card-head"><h2>🏢 Dernières infos des entreprises</h2></div>${all.length ? all.map((y) => newsItem(y.x, y.s)).join("") : `<div class="empty small">Aucune actualité pour l'instant.</div>`}</div>
+      </div>
+      <div><div class="card"><div class="card-head"><h2>📅 À venir</h2><span class="muted small">3 prochaines semaines · clique pour comprendre</span></div>${eventsHtml(ev)}</div></div>
+    </div>
+    <p class="disclaimer">Actualités : Google Actualités (titres et liens vers les médias). Dates des résultats : Yahoo Finance. Dates BCE et Fed : sites officiels.</p>`;
+}
+async function renderAssetNews(a) {
+  const box = $("#assetNews");
+  if (!box || a.type === "crypto" && false) return;
+  const n = await loadNews();
+  if (openSym !== a.symbol || !$("#assetNews")) return;
+  const list = (n.bySym[a.symbol] || []).slice(0, 6);
+  const ed = n.earnings && n.earnings[a.symbol];
+  box.innerHTML = `<div class="about" style="margin-top:16px"><div class="card-head" style="margin-bottom:6px"><h2>📰 Actualités ${a.type === "index" ? "du " : "de "}${esc(a.name)}</h2></div>
+    ${ed ? `<div class="warnbox">📊 Prochains résultats : <b>${new Date(ed + "T00:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</b>. ${C.eventHelp.resultats}</div>` : ""}
+    ${list.length ? list.map((x) => newsItem(x)).join("") : `<div class="muted small">Pas d'actualité récente trouvée${n.err ? " (actualités pas encore disponibles)" : ""}.</div>`}</div>`;
+}
+
 // ---------- Apprendre ----------
 let learnTab = "lessons", lessonIdx = null, quiz = null;
 
@@ -680,8 +776,8 @@ function renderQuiz() {
   if (quiz.i >= quiz.qs.length) {
     const sc = quiz.score, tot = quiz.qs.length;
     if (sc > S.quizBest) { S.quizBest = sc; save(); checkTrophies(); }
-    const msg = sc === tot ? "Parfait ! Tu es prêt(e) à investir 🧠" : sc >= 12 ? "Très bien ! Tu as compris l'essentiel 👏" : sc >= 8 ? "Pas mal ! Relis quelques leçons pour progresser 📚" : "Courage ! Les leçons vont t'aider 💪";
-    body.innerHTML = `<div class="card quiz" style="text-align:center"><div style="font-size:3rem">${sc >= 12 ? "🏆" : "📚"}</div><h1>${sc} / ${tot}</h1><p>${msg}</p><button class="btn primary" data-quiz-start>Recommencer</button></div>`;
+    const msg = sc === tot ? "Parfait ! Tu es prêt(e) à investir 🧠" : sc >= Math.ceil(tot * 0.8) ? "Très bien ! Tu as compris l'essentiel 👏" : sc >= 8 ? "Pas mal ! Relis quelques leçons pour progresser 📚" : "Courage ! Les leçons vont t'aider 💪";
+    body.innerHTML = `<div class="card quiz" style="text-align:center"><div style="font-size:3rem">${sc >= Math.ceil(tot * 0.8) ? "🏆" : "📚"}</div><h1>${sc} / ${tot}</h1><p>${msg}</p><button class="btn primary" data-quiz-start>Recommencer</button></div>`;
     return;
   }
   const q = quiz.qs[quiz.i];
@@ -720,6 +816,14 @@ function updateSim() {
 // ---------- Infobulles & notifications ----------
 const tip = $("#tooltip");
 function showTip(el) {
+  if (el.dataset.tag) {
+    const g = C.tags[el.dataset.tag]; if (!g) return;
+    tip.innerHTML = `<b>${g.ic} ${g.n}</b><br>${g.e}`; tip.hidden = false;
+    const r = el.getBoundingClientRect();
+    tip.style.left = Math.min(window.innerWidth - 310, Math.max(8, r.left)) + "px";
+    tip.style.top = (r.bottom + 8 + tip.offsetHeight > window.innerHeight ? r.top - tip.offsetHeight - 8 : r.bottom + 8) + "px";
+    return;
+  }
   const k = el.dataset.term;
   const def = k === "__delay"
     ? "Les prix viennent de Yahoo Finance et sont rafraîchis automatiquement toutes les 10 à 15 minutes environ. Ils peuvent donc avoir un petit retard sur le marché réel. La page se met à jour toute seule."
@@ -732,8 +836,8 @@ function showTip(el) {
   tip.style.left = left + "px";
   tip.style.top = (r.bottom + 8 + tip.offsetHeight > window.innerHeight ? r.top - tip.offsetHeight - 8 : r.bottom + 8) + "px";
 }
-document.addEventListener("mouseover", (e) => { const t = e.target.closest(".term"); if (t) showTip(t); });
-document.addEventListener("mouseout", (e) => { if (e.target.closest(".term")) tip.hidden = true; });
+document.addEventListener("mouseover", (e) => { const t = e.target.closest(".term, .tag"); if (t) showTip(t); });
+document.addEventListener("mouseout", (e) => { if (e.target.closest(".term, .tag")) tip.hidden = true; });
 
 function confetti() {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -768,12 +872,18 @@ function go(view) {
   $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   if (view === "apprendre") renderLearn();
+  if (view === "actus") renderActus();
   renderAll();
   window.scrollTo({ top: 0 });
 }
 
 document.addEventListener("click", (e) => {
   const t = e.target;
+  const tagEl = t.closest(".tag");
+  if (tagEl) { showTip(tagEl); setTimeout(() => (tip.hidden = true), 6000); return; }
+  if (t.closest("[data-newsread]")) { S.newsRead = (S.newsRead || 0) + 1; save(); checkTrophies(); return; }
+  const gl = t.closest("[data-goto-lesson]");
+  if (gl) { learnTab = "lessons"; lessonIdx = C.lessons.findIndex((l) => l.id === gl.dataset.gotoLesson); go("apprendre"); return; }
   const term = t.closest(".term");
   if (term) { e.preventDefault(); showTip(term); setTimeout(() => (tip.hidden = true), 4000); return; }
   const c = (sel) => t.closest(sel);
