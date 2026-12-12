@@ -18,8 +18,18 @@ const nowS = () => Date.now() / 1000;
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-// ---------- Sauvegarde ----------
-const KEY = "boursolab.v1";
+// ---------- Joueurs (profils) et sauvegarde ----------
+// Chaque joueur a sa propre partie. « default » = la partie d'origine (clé historique).
+const PKEY = "boursolab.profiles";
+let P;
+try { P = JSON.parse(localStorage.getItem(PKEY)); } catch { P = null; }
+if (!P || !Array.isArray(P.list) || !P.list.length) P = { current: "default", list: [{ id: "default", name: "Joueur 1" }] };
+if (!P.list.some((x) => x.id === P.current)) P.current = P.list[0].id;
+const saveProfiles = () => localStorage.setItem(PKEY, JSON.stringify(P));
+saveProfiles();
+const keyFor = (id) => (id === "default" ? "boursolab.v1" : "boursolab.v1:" + id);
+const KEY = keyFor(P.current);
+const me = () => P.list.find((x) => x.id === P.current);
 const newState = (cash) => ({
   v: 1, start: cash, cash, positions: {}, orders: [], history: [], snaps: [],
   lessons: [], quizBest: 0, trophies: {}, favs: [], settings: { fees: true },
@@ -28,7 +38,97 @@ const newState = (cash) => ({
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || newState(10000); } catch { S = newState(10000); }
 S = Object.assign(newState(S.start || 10000), S);
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const save = () => { localStorage.setItem(KEY, JSON.stringify(S)); cloudPushSoon(); };
+
+// ---------- Comptes en ligne (Supabase) ----------
+const CFG = window.BOURSOLAB_CONFIG || {};
+const CLOUD_ON = !!(CFG.supabaseUrl && CFG.supabaseKey);
+let SB = null, cloudUser = null, cloudState = "", pushTimer = null;
+const pseudoToEmail = (p) => p.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "") + "@joueurs.boursolab.app";
+function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); }
+async function cloudInit() {
+  if (!CLOUD_ON) return;
+  try {
+    await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
+    SB = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
+    const { data } = await SB.auth.getSession();
+    cloudUser = data.session ? data.session.user : null;
+    // Si le joueur actuel est un compte en ligne mais qu'il n'est plus connecté, on revient à un profil local
+    if (P.current.startsWith("cloud:") && (!cloudUser || P.current !== "cloud:" + cloudUser.id)) {
+      P.current = P.list.find((x) => !x.id.startsWith("cloud:"))?.id || "default"; saveProfiles(); location.reload(); return;
+    }
+    if (cloudUser && P.current === "cloud:" + cloudUser.id) await cloudPull();
+  } catch (e) { console.error(e); cloudState = "⚠️ Connexion aux comptes impossible pour l'instant."; }
+  renderAccountChip();
+}
+async function cloudPull() {
+  const { data, error } = await SB.from("games").select("data, updated_at").eq("user_id", cloudUser.id).maybeSingle();
+  if (error) throw error;
+  if (data && data.data && (!S.savedAt || new Date(data.updated_at).getTime() > S.savedAt + 1000)) {
+    S = Object.assign(newState(data.data.start || 10000), data.data);
+    localStorage.setItem(KEY, JSON.stringify(S));
+    renderAll();
+  }
+  cloudState = "☁️ Partie sauvegardée en ligne";
+}
+function cloudPushSoon() {
+  if (!SB || !cloudUser || P.current !== "cloud:" + cloudUser.id) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(cloudPush, 3000);
+}
+async function cloudPush() {
+  try {
+    S.savedAt = Date.now();
+    localStorage.setItem(KEY, JSON.stringify(S));
+    const v = D ? totalValue() : S.start;
+    const { error } = await SB.from("games").upsert({ user_id: cloudUser.id, pseudo: me()?.name || "Joueur", data: S, value: v, start: S.start, perf: v / S.start - 1, updated_at: new Date().toISOString() });
+    cloudState = error ? "⚠️ Sauvegarde en ligne impossible : " + error.message : "☁️ Partie sauvegardée en ligne";
+  } catch (e) { cloudState = "⚠️ Sauvegarde en ligne impossible"; }
+}
+async function cloudAuth(mode, pseudo, pass) {
+  pseudo = (pseudo || "").trim();
+  if (!/^[A-Za-zÀ-ÿ0-9 _.-]{3,20}$/.test(pseudo)) return "Ton pseudo doit faire entre 3 et 20 caractères (lettres, chiffres).";
+  if ((pass || "").length < 6) return "Ton mot de passe doit faire au moins 6 caractères.";
+  const email = pseudoToEmail(pseudo);
+  const r = mode === "signup"
+    ? await SB.auth.signUp({ email, password: pass, options: { data: { pseudo } } })
+    : await SB.auth.signInWithPassword({ email, password: pass });
+  if (r.error) {
+    const m = r.error.message || "";
+    if (/already registered|already exists/i.test(m)) return "Ce pseudo est déjà pris. Choisis-en un autre, ou connecte-toi si c'est le tien.";
+    if (/invalid login/i.test(m)) return "Pseudo ou mot de passe incorrect.";
+    if (/confirm/i.test(m)) return "Les comptes doivent encore être activés (option « Confirm email » à désactiver dans Supabase).";
+    return "Erreur : " + m;
+  }
+  if (!r.data.session) return "Compte créé, mais la connexion automatique est bloquée : il faut désactiver « Confirm email » dans Supabase.";
+  cloudUser = r.data.session.user;
+  const id = "cloud:" + cloudUser.id;
+  if (!P.list.some((x) => x.id === id)) P.list.push({ id, name: pseudo });
+  const { data } = await SB.from("games").select("data").eq("user_id", cloudUser.id).maybeSingle();
+  // Nouveau compte : on y met la partie en cours de ce profil (elle n'est pas perdue)
+  const game = data && data.data ? data.data : (mode === "signup" ? S : newState(10000));
+  game.savedAt = Date.now();
+  localStorage.setItem(keyFor(id), JSON.stringify(game));
+  P.current = id; saveProfiles();
+  if (!data) await SB.from("games").upsert({ user_id: cloudUser.id, pseudo, data: game, value: game.start, start: game.start, perf: 0, updated_at: new Date().toISOString() });
+  location.reload();
+  return null;
+}
+async function cloudLogout() {
+  if (SB) await SB.auth.signOut();
+  P.list = P.list.filter((x) => !x.id.startsWith("cloud:"));
+  if (!P.list.length) P.list = [{ id: "default", name: "Joueur 1" }];
+  P.current = P.list[0].id; saveProfiles(); location.reload();
+}
+async function leaderboardHtml() {
+  if (!SB) return "";
+  const { data, error } = await SB.from("leaderboard").select("pseudo, perf, value, updated_at").order("perf", { ascending: false }).limit(30);
+  if (error) return `<div class="muted small">Classement indisponible : ${esc(error.message)}</div>`;
+  if (!data.length) return `<div class="empty small">Personne n'est encore classé. Crée un compte pour être le premier !</div>`;
+  const myName = cloudUser && me()?.name;
+  return `<table><tr><th>#</th><th>Joueur</th><th class="num">Performance</th><th class="num">Portefeuille</th></tr>${data.map((r, i) => `<tr class="${r.pseudo === myName ? "me-row" : ""}"><td>${["🥇", "🥈", "🥉"][i] || i + 1}</td><td><b>${esc(r.pseudo)}</b></td><td class="num ${sign(r.perf)}"><b>${fmtP(r.perf)}</b></td><td class="num">${fmtE(r.value)}</td></tr>`).join("")}</table>
+    <p class="muted small">Classé selon le % gagné depuis le début de la partie (pour être juste, peu importe la somme de départ). Mis à jour quand chaque joueur ouvre le jeu.</p>`;
+}
 
 // ---------- Données de marché ----------
 let D = null; // contenu de prices.json
@@ -342,6 +442,40 @@ function renderAll() {
   if (openSym) renderDetail(false);
 }
 
+function renderAccountChip() {
+  const el = $("#accountChip");
+  if (el) el.innerHTML = `${P.current.startsWith("cloud:") ? "☁️" : "👤"} <span>${esc(me()?.name || "Joueur")}</span> ▾`;
+}
+function openAccount() {
+  $("#accountModal").hidden = false;
+  renderAccount();
+}
+function renderAccount() {
+  const box = $("#accountBody");
+  const local = P.list.filter((x) => !x.id.startsWith("cloud:"));
+  const cloudProfile = P.list.find((x) => x.id.startsWith("cloud:"));
+  box.innerHTML = `
+    <h1>👥 Qui joue ?</h1>
+    <p class="muted">Chaque joueur a sa propre partie, ses 10 000 €, ses trophées et ses leçons.</p>
+    <div class="profiles">${P.list.map((x) => `<div class="profile ${x.id === P.current ? "on" : ""}">
+      <span class="pf-ic">${x.id.startsWith("cloud:") ? "☁️" : "👤"}</span><b>${esc(x.name)}</b>
+      ${x.id === P.current ? `<span class="badge own">en train de jouer</span>` : `<button class="btn small primary" data-profile="${x.id}">Jouer</button>`}
+      ${!x.id.startsWith("cloud:") && local.length > 1 ? `<button class="btn small danger" data-delprofile="${x.id}" title="Supprimer ce joueur">🗑</button>` : ""}
+    </div>`).join("")}</div>
+    <button class="btn ghost" id="addProfile">➕ Ajouter un joueur sur cet appareil</button>
+    <div class="card" style="margin-top:18px">
+      <h2>☁️ Compte en ligne</h2>
+      ${!CLOUD_ON ? `<p class="muted small">Les comptes en ligne ne sont pas encore activés sur ce jeu. En attendant, chaque joueur peut avoir son profil sur cet appareil (ci-dessus), et chaque appareil a ses propres parties.</p>`
+      : cloudUser && cloudProfile ? `<p>Connecté en tant que <b>${esc(cloudProfile.name)}</b>. Ta partie est sauvegardée en ligne : connecte-toi sur n'importe quel appareil pour la retrouver.</p><p class="muted small">${esc(cloudState)}</p><button class="btn danger" id="logoutBtn">Se déconnecter</button>`
+      : `<p class="muted small">Avec un compte, ta partie est sauvegardée en ligne (tu la retrouves sur ton téléphone et ton ordi) et tu apparais dans le <b>classement</b> des joueurs.</p>
+        <div class="field"><label>Pseudo</label><input id="authPseudo" maxlength="20" autocomplete="username" placeholder="ex : TraderPro" /></div>
+        <div class="field"><label>Mot de passe (6 caractères minimum)</label><input id="authPass" type="password" autocomplete="current-password" /></div>
+        <div class="reset-row"><button class="btn primary" id="signupBtn">Créer mon compte</button><button class="btn ghost" id="loginBtn">J'ai déjà un compte</button></div>
+        <p class="muted small">⚠️ Note bien ton mot de passe : il n'y a pas d'adresse e-mail, donc pas de récupération possible. Ne réutilise pas un mot de passe important.</p>
+        <div id="authMsg"></div>`}
+    </div>`;
+}
+
 function renderTop() {
   const v = totalValue(), perf = v / S.start - 1;
   $("#topCash").innerHTML = `Portefeuille <b>${fmtE(v)}</b><span class="${sign(perf)}">${fmtP(perf)}</span>`;
@@ -473,7 +607,15 @@ function renderOrders() {
     </table></div>` : `<div class="empty"><div class="big">📜</div>Aucune opération pour l'instant.</div>`;
 }
 
+async function renderLeaderboard() {
+  const box = $("#leaderboard");
+  if (!box) return;
+  if (!CLOUD_ON) { box.hidden = true; return; }
+  box.hidden = false;
+  $("#leaderBody").innerHTML = SB ? await leaderboardHtml() : "Chargement…";
+}
 function renderTrophies() {
+  renderLeaderboard();
   const n = TROPHIES.filter((t) => S.trophies[t.id]).length;
   $("#trophyCount").textContent = `${n} / ${TROPHIES.length} débloqués`;
   $("#trophies").innerHTML = TROPHIES.map((t) => `<div class="trophy ${S.trophies[t.id] ? "got" : ""}"><div class="ic">${t.ic}</div><div><div class="t">${t.t}</div><div class="d">${t.d}</div></div></div>`).join("");
@@ -933,6 +1075,33 @@ document.addEventListener("click", (e) => {
   }
   if ((el = c("[data-ans]"))) return answerQuiz(+el.dataset.ans);
   if (c("[data-quiz-next]")) { quiz.i++; return renderQuiz(); }
+  if (t.closest("#accountChip")) return openAccount();
+  if (t.closest("[data-close-account]")) { $("#accountModal").hidden = true; return; }
+  if ((el = c("[data-profile]"))) { P.current = el.dataset.profile; saveProfiles(); location.reload(); return; }
+  if ((el = c("[data-delprofile]"))) {
+    const pr = P.list.find((x) => x.id === el.dataset.delprofile);
+    if (pr && confirm(`Supprimer le joueur « ${pr.name} » et sa partie ? C'est définitif.`)) {
+      localStorage.removeItem(keyFor(pr.id)); P.list = P.list.filter((x) => x !== pr);
+      if (P.current === pr.id) { P.current = P.list[0].id; saveProfiles(); location.reload(); return; }
+      saveProfiles(); renderAccount();
+    }
+    return;
+  }
+  if (t.id === "addProfile") {
+    const name = (prompt("Prénom ou pseudo du nouveau joueur :") || "").trim().slice(0, 20);
+    if (!name) return;
+    const id = "p" + uid();
+    P.list.push({ id, name }); P.current = id; saveProfiles(); location.reload(); return;
+  }
+  if (t.id === "signupBtn" || t.id === "loginBtn") {
+    if (!SB) return ($("#authMsg").innerHTML = `<div class="warnbox">Connexion en cours, réessaie dans un instant…</div>`);
+    t.disabled = true; $("#authMsg").innerHTML = `<div class="muted small">⏳ Un instant…</div>`;
+    cloudAuth(t.id === "signupBtn" ? "signup" : "login", $("#authPseudo").value, $("#authPass").value)
+      .then((err) => { if (err) { $("#authMsg").innerHTML = `<div class="warnbox">${esc(err)}</div>`; t.disabled = false; } })
+      .catch((e) => { $("#authMsg").innerHTML = `<div class="warnbox">Erreur : ${esc(e.message || e)}</div>`; t.disabled = false; });
+    return;
+  }
+  if (t.id === "logoutBtn") { if (confirm("Se déconnecter ? Ta partie reste sauvegardée en ligne.")) cloudLogout(); return; }
   if (t.id === "exportBtn") {
     const code = btoa(unescape(encodeURIComponent(JSON.stringify(S))));
     $("#saveCode").value = code; $("#saveCode").hidden = false; $("#saveCode").select();
@@ -967,11 +1136,13 @@ document.addEventListener("input", (e) => {
 });
 $("#sort").addEventListener("change", (e) => { sortBy = e.target.value; renderMarket(); });
 $("#setFees").addEventListener("change", (e) => { S.settings.fees = e.target.checked; save(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAsset(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeAsset(); $("#accountModal").hidden = true; } });
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderAll, 200); });
 
 $("#tip").innerHTML = "💡 <b>Conseil :</b> " + C.tips[Math.floor(Math.random() * C.tips.length)];
+renderAccountChip();
 renderAll();
-loadData(true);
+loadData(true).then(() => { if (SB && cloudUser) cloudPushSoon(); });
+cloudInit();
 setInterval(loadData, 60000);
 })();
