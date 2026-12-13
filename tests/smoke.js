@@ -134,8 +134,100 @@ async function run(name, ctxOpts) {
     await click(page, ".modal-x", W);
   } else bad(`${W}: aucune position après les achats`);
 
+  // Vente à découvert puis rachat
+  const getS = () => page.evaluate(() => JSON.parse(localStorage["boursolab.v1"]));
+  await click(page, '.asset[data-sym="KO"]', W);
+  await click(page, '[data-side="short"]', W);
+  await checkHits(page, `${W} vente à découvert`);
+  await click(page, '[data-q="0.1"]', W);
+  if (!(await page.locator("#summary .risk").count())) bad(`${W}: l'aperçu du risque de la vente à découvert ne s'affiche pas`);
+  await click(page, "#go", W);
+  if (!(await getS()).shorts?.KO) bad(`${W}: la vente à découvert n'a pas créé de position`);
+  await click(page, '[data-side="cover"]', W);
+  await click(page, '[data-type="stop"]', W);
+  await click(page, '[data-q="0.5"]', W);
+  await click(page, "#go", W);
+  await click(page, '[data-side="cover"]', W);
+  await click(page, '[data-type="market"]', W);
+  await click(page, '[data-q="1"]', W);
+  await click(page, "#go", W);
+  const s3 = await getS();
+  if (s3.shorts?.KO) bad(`${W}: le rachat n'a pas clôturé la vente à découvert`);
+  if (!s3.history.some((h) => h.side === "cover")) bad(`${W}: le rachat n'apparaît pas dans l'historique`);
+  // Vente à découvert interdite sur crypto
+  await page.keyboard.press("Escape");
+  await click(page, '.asset[data-sym="BTC-EUR"]', W);
+  await click(page, '[data-side="short"]', W);
+  if ((await page.locator('.seg.sides .short.active').count())) bad(`${W}: la vente à découvert est possible sur une crypto`);
+  // Alerte de prix
+  await click(page, "#addAlert", W);
+  if (!(await getS()).priceAlerts?.length) bad(`${W}: l'alerte de prix n'a pas été créée`);
+  await page.keyboard.press("Escape");
+  // Stop suiveur sur une position
+  await click(page, '.asset[data-sym="MC.PA"]', W);
+  await click(page, '[data-side="sell"]', W);
+  await click(page, '[data-type="trail"]', W);
+  if (!(await page.locator("#trailHelp b").count())) bad(`${W}: le stop suiveur n'affiche pas son seuil`);
+  await click(page, '[data-q="0.5"]', W);
+  await click(page, "#go", W);
+  if (!(await getS()).orders.some((o) => o.type === "trail")) bad(`${W}: le stop suiveur n'a pas été enregistré`);
+  await page.keyboard.press("Escape");
+  // Dividendes et alertes : on simule une action achetée il y a 10 jours et un favori qui bouge fort
+  const mover = await page.evaluate(() => fetch("data/prices.json").then((r) => r.json()).then((d) => d.assets.find((a) => a.prevClose && Math.abs(a.price / a.prevClose - 1) > 0.05 && a.divs?.length && a.divs[a.divs.length - 1][0] * 1000 < Date.now()).symbol));
+  await page.evaluate((sym) => {
+    const S = JSON.parse(localStorage["boursolab.v1"]);
+    const t = Date.now() - 10 * 864e5;
+    S.created = t; S.divFrom = t; S.divPaid = {};
+    S.positions[sym] = { qty: 10, cost: 1000, since: t };
+    S.history.push({ t, sym, side: "buy", qty: 10, px: 100, native: 100, fee: 0, reason: "test" });
+    S.alertSeen = {}; S.alertLog = []; S.alertCfg.on = true;
+    localStorage["boursolab.v1"] = JSON.stringify(S);
+  }, mover);
+  await page.reload();
+  await page.waitForSelector(".asset");
+  await page.waitForTimeout(800);
+  const s4 = await getS();
+  if (!(s4.divTotal > 0)) bad(`${W}: le dividende de ${mover} n'a pas été versé`);
+  if (!s4.alertLog.some((x) => x.sym === mover)) bad(`${W}: pas d'alerte pour ${mover} qui bouge de plus de 5 %`);
+  if (!(await page.locator("#bellChip .bell-n").count())) bad(`${W}: la cloche n'affiche pas les alertes non lues`);
+  await click(page, "#bellChip", W);
+  if (!(await page.locator("#alertsBody .alert-item").count())) bad(`${W}: la liste des alertes est vide`);
+  await checkHits(page, `${W} alertes`);
+  await click(page, "#alertFavs", W);
+  await page.selectOption("#alertPct", "10");
+  if ((await getS()).alertCfg.pct !== 10) bad(`${W}: le seuil d'alerte ne s'enregistre pas`);
+  await page.selectOption("#alertPct", "5");
+  await click(page, "#alertsBody [data-delalert]", W);
+  // Remonter le temps
+  await click(page, '#tabs [data-view="retro"]', W);
+  await page.waitForSelector("[data-rstart]", { timeout: 5000 }).catch(() => bad(`${W}: aucun scénario rétro`));
+  if ((await page.locator("[data-rstart]").count()) < 5) bad(`${W}: il manque des scénarios rétro`);
+  await checkHits(page, `${W} liste rétro`);
+  await click(page, "[data-rstart]", W);
+  await page.waitForSelector("[data-rbuy]", { timeout: 5000 }).catch(() => bad(`${W}: le scénario rétro ne démarre pas`));
+  await checkHits(page, `${W} partie rétro`);
+  await page.selectOption("#rAmt", "2500");
+  await click(page, "[data-rbuy]", W);
+  await click(page, '[data-rnext="5"]', W);
+  await click(page, '[data-rnext="5"]', W);
+  let rs = (await getS()).retro.game;
+  if (!rs || rs.day < 2) bad(`${W}: les jours ne défilent pas en mode rétro`);
+  if (!rs || !Object.keys(rs.pos).length) bad(`${W}: l'achat en mode rétro ne marche pas`);
+  await click(page, '[data-rspeed="8"]', W);
+  await click(page, "[data-rplay]", W);
+  await page.waitForTimeout(1500);
+  if ((await getS()).retro.game.day <= rs.day) bad(`${W}: la lecture automatique ne fait pas avancer le temps`);
+  if (await page.locator("[data-rplay]").count()) { const txt = await page.locator("[data-rplay]").innerText(); if (txt.includes("Pause")) await click(page, "[data-rplay]", W); }
+  await click(page, "[data-rsell]", W);
+  for (let i = 0; i < 80 && !(await page.locator("[data-rback]").count()); i++) await page.locator('[data-rnext="5"]').click().catch(() => {});
+  if (!(await page.locator("[data-rback]").count())) bad(`${W}: impossible de finir un scénario rétro`);
+  if (!Object.keys((await getS()).retro.best).length) bad(`${W}: le score rétro n'est pas enregistré`);
+  await checkHits(page, `${W} fin rétro`);
+  await page.screenshot({ path: `smoke-${name}-retro.png`, fullPage: true });
+  await click(page, "[data-rback]", W);
+
   // Onglets
-  for (const v of ["portefeuille", "ordres", "actus", "apprendre", "trophees", "marche"]) {
+  for (const v of ["portefeuille", "ordres", "actus", "apprendre", "trophees", "retro", "marche"]) {
     await click(page, `#tabs [data-view="${v}"]`, W);
     if (!(await page.locator(`#view-${v}`).isVisible())) bad(`${W}: l'onglet ${v} ne s'affiche pas`);
     await checkHits(page, `${W} onglet ${v}`);

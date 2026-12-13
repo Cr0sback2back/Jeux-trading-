@@ -33,6 +33,10 @@ jobs:
         run: cp -r site _site
       - name: Récupérer les prix des marchés
         run: python scripts/fetch_prices.py _site/data
+      - name: Préparer les scénarios « Remonter le temps »
+        continue-on-error: true
+        timeout-minutes: 6
+        run: python scripts/fetch_scenarios.py _site/data
       - name: Récupérer les actualités et les dates de résultats
         continue-on-error: true
         timeout-minutes: 8

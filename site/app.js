@@ -34,6 +34,10 @@ const newState = (cash) => ({
   v: 1, start: cash, cash, positions: {}, orders: [], history: [], snaps: [],
   lessons: [], quizBest: 0, trophies: {}, favs: [], settings: { fees: true },
   welcomeClosed: false, created: Date.now(), realized: 0, fees: 0,
+  // Ventes à découvert, dividendes, alertes et mode rétro (ajoutés en déc. 2026 : les anciennes parties les reçoivent vides)
+  shorts: {}, divPaid: {}, divTotal: 0,
+  alertCfg: { on: true, pct: 5, favs: false, notif: false }, alertLog: [], alertSeen: {}, alertUnread: 0, priceAlerts: [],
+  retro: { best: {}, game: null },
 });
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || newState(10000); } catch { S = newState(10000); }
@@ -181,6 +185,8 @@ async function loadData(first) {
     if (!S.refs) S.refs = {};
     for (const r of ["^FCHI", "^GSPC"]) if (!S.refs[r] && BY[r]) S.refs[r] = BY[r].price;
     processOrders();
+    payDividends();
+    checkAlerts();
     snapshot();
     checkTrophies();
   } catch (e) {
@@ -199,7 +205,15 @@ function holdingsValue() {
   }
   return v;
 }
-const totalValue = () => S.cash + holdingsValue();
+// Ventes à découvert : on doit racheter plus tard les actions empruntées (c'est une dette)
+function shortsValue() {
+  let v = 0;
+  for (const [sym, p] of Object.entries(S.shorts)) { const a = BY[sym]; v += a ? p.qty * priceEUR(a) : p.proceeds; }
+  return v;
+}
+const totalValue = () => S.cash + holdingsValue() - shortsValue();
+const shortRoom = () => Math.max(0, totalValue() - shortsValue()); // on peut parier à la baisse jusqu'à la valeur du portefeuille
+const SIDE = { buy: "Achat", sell: "Vente", short: "Vente à découvert", cover: "Rachat", div: "Dividende" };
 const feeFor = (gross) => (S.settings.fees ? Math.max(1, gross * 0.001) : 0);
 
 function snapshot() {
@@ -221,7 +235,27 @@ function execute(sym, side, qty, reason = "Ordre au marché") {
   const px = priceEUR(a);
   const gross = qty * px;
   const fee = feeFor(gross);
-  if (side === "buy") {
+  if (side === "short") {
+    if (a.type === "crypto") return "La vente à découvert n'est pas possible sur les cryptos dans le jeu.";
+    if (gross > shortRoom() + 1e-6) return `Limite atteinte : tu peux encore parier à la baisse pour ${fmtE(shortRoom())} (au total, pas plus que la valeur de ton portefeuille).`;
+    S.cash += gross - fee;
+    const sp = S.shorts[sym] || { qty: 0, proceeds: 0, since: Date.now() };
+    sp.qty += qty; sp.proceeds += gross - fee;
+    S.shorts[sym] = sp;
+  } else if (side === "cover") {
+    const sp = S.shorts[sym];
+    if (!sp || sp.qty < qty - 1e-9) return "Tu n'as pas autant d'actions à racheter.";
+    const per = sp.proceeds / sp.qty;
+    const pnl = per * qty - gross - fee;
+    S.cash -= gross + fee;
+    S.realized += pnl;
+    sp.qty -= qty; sp.proceeds -= per * qty;
+    if (sp.qty < 1e-6) delete S.shorts[sym];
+    S.history.unshift({ t: Date.now(), sym, side, qty, px, native: a.price, fee, pnl, reason });
+    S.fees += fee;
+    save();
+    return null;
+  } else if (side === "buy") {
     if (gross + fee > S.cash + 1e-6) return `Pas assez d'argent disponible (il te faut ${fmtE(gross + fee)}).`;
     S.cash -= gross + fee;
     const p = S.positions[sym] || { qty: 0, cost: 0, since: Date.now() };
@@ -248,25 +282,127 @@ function execute(sym, side, qty, reason = "Ordre au marché") {
   return null;
 }
 
+const ORDER_LABEL = { market: "Ordre au marché (en attente)", limit: "Ordre limite", stop: "Stop-loss", trail: "Stop suiveur" };
+// Prix qui déclenche un stop suiveur : il suit le plus haut atteint depuis la pose de l'ordre
+const trailTrigger = (o) => o.peak * (1 - o.trail);
 function processOrders() {
   const keep = [];
   for (const o of S.orders) {
     const a = BY[o.sym];
     if (!a || !isOpen(a)) { keep.push(o); continue; }
+    const lowSide = o.side === "buy" || o.side === "cover"; // côté « acheteur » : on veut un prix bas
     let go = false;
     if (o.type === "market") go = a.time * 1000 > o.created || a.type === "crypto";
-    else if (o.type === "limit") go = o.side === "buy" ? a.price <= o.limit : a.price >= o.limit;
-    else if (o.type === "stop") go = a.price <= o.limit;
+    else if (o.type === "limit") go = lowSide ? a.price <= o.limit : a.price >= o.limit;
+    else if (o.type === "stop") go = o.side === "cover" ? a.price >= o.limit : a.price <= o.limit;
+    else if (o.type === "trail") { o.peak = Math.max(o.peak || a.price, a.price); go = a.price <= trailTrigger(o); }
     if (!go) { keep.push(o); continue; }
-    const label = { market: "Ordre au marché (en attente)", limit: "Ordre limite", stop: "Stop-loss" }[o.type];
+    const label = ORDER_LABEL[o.type];
     let qty = o.qty;
     if (o.side === "sell" && S.positions[o.sym]) qty = Math.min(qty, S.positions[o.sym].qty);
+    if (o.side === "cover" && S.shorts[o.sym]) qty = Math.min(qty, S.shorts[o.sym].qty);
     const err = execute(o.sym, o.side, qty, label);
     if (err) toast(`❌ ${label} sur ${a.name} annulé : ${err}`, "err");
-    else toast(`✅ ${label} exécuté : ${o.side === "buy" ? "achat" : "vente"} de ${fmtQ(qty)} ${a.name} à ${priceStr(a)}`, "ok");
+    else toast(`✅ ${label} exécuté : ${SIDE[o.side].toLowerCase()} de ${fmtQ(qty)} ${a.name} à ${priceStr(a)}`, "ok");
   }
   S.orders = keep;
+  // Appel de marge : si un pari à la baisse perd trop (le prix a monté de 50 %), le courtier rachète d'office
+  for (const [sym, sp] of Object.entries(S.shorts)) {
+    const a = BY[sym];
+    if (!a || !isOpen(a) || sp.qty * priceEUR(a) < sp.proceeds * 1.5) continue;
+    const err = execute(sym, "cover", sp.qty, "Appel de marge (rachat forcé)");
+    if (!err) toast(`⚠️ Appel de marge : ${a.name} a trop monté, ta vente à découvert a été rachetée d'office pour limiter la casse.`, "err");
+  }
   save();
+}
+
+// ---------- Dividendes ----------
+// Quantité détenue (positive) ou vendue à découvert (négative) à un instant donné, d'après l'historique
+function qtyAt(sym, tMs) {
+  let q = 0;
+  for (const h of S.history) {
+    if (h.sym !== sym || h.t >= tMs) continue;
+    q += h.side === "buy" || h.side === "cover" ? h.qty : h.side === "sell" || h.side === "short" ? -h.qty : 0;
+  }
+  return Math.abs(q) < 1e-6 ? 0 : q;
+}
+function payDividends() {
+  if (!S.divFrom) S.divFrom = Math.max(S.created, Date.now() - 7 * 864e5); // pas d'arriérés au-delà d'une semaine
+  const now = Date.now();
+  for (const a of D.assets) {
+    if (!a.divs || !a.divs.length) continue;
+    if (!S.positions[a.symbol] && !S.shorts[a.symbol] && !S.history.some((h) => h.sym === a.symbol)) continue;
+    for (const [t, amt] of a.divs) {
+      const tMs = t * 1000, key = a.symbol + ":" + t;
+      if (tMs > now || tMs < S.divFrom || S.divPaid[key]) continue;
+      // Il fallait détenir l'action avant le jour du détachement
+      const q = qtyAt(a.symbol, tMs - 12 * 3600e3);
+      if (!q) continue;
+      const per = toEUR(amt, a.currency), total = q * per;
+      S.cash += total;
+      S.divTotal = (S.divTotal || 0) + total;
+      S.divPaid[key] = t;
+      const day = new Date(tMs).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+      S.history.unshift({ t: now, sym: a.symbol, side: "div", qty: Math.abs(q), px: per, native: amt, fee: 0, pnl: total,
+        reason: q > 0 ? `Dividende de ${fmtN(amt, amt < 1 ? 3 : 2)} ${CUR_SYM[a.currency] || a.currency} par action (détaché le ${day})` : `Dividende payé au prêteur des actions (vente à découvert, détaché le ${day})` });
+      if (q > 0) { toast(`💶 Dividende reçu : ${a.name} t'a versé ${fmtE(total)} !`, "ok"); }
+      else toast(`💸 Tu as payé ${fmtE(-total)} de dividende sur ta vente à découvert de ${a.name}.`, "err");
+    }
+  }
+  // Ménage : on oublie les dividendes de plus de 400 jours
+  for (const [k, t] of Object.entries(S.divPaid)) if (now / 1000 - t > 400 * 86400) delete S.divPaid[k];
+}
+// Dividendes des 12 derniers mois et rendement
+function divInfo(a) {
+  const year = (a.divs || []).filter(([t]) => nowS() - t < 365 * 86400);
+  const sum = year.reduce((s, d) => s + d[1], 0);
+  return { list: a.divs || [], sum, yield: a.price ? sum / a.price : 0, last: (a.divs || [])[a.divs.length - 1] };
+}
+
+// ---------- Alertes ----------
+function notify(text, sym) {
+  S.alertLog.unshift({ t: Date.now(), sym, text });
+  S.alertLog = S.alertLog.slice(0, 40);
+  S.alertUnread = (S.alertUnread || 0) + 1;
+  toast("🔔 " + text, "gold");
+  if (S.alertCfg.notif && "Notification" in window && Notification.permission === "granted") {
+    const opts = { body: text, icon: "icon.svg", tag: sym || "boursolab" };
+    (navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : Promise.resolve(null))
+      .then((r) => (r ? r.showNotification("BourseLab", opts) : new Notification("BourseLab", opts)))
+      .catch(() => { try { new Notification("BourseLab", opts); } catch {} });
+  }
+}
+function checkAlerts() {
+  const cfg = S.alertCfg;
+  const today = new Date().toISOString().slice(0, 10);
+  if (cfg.on) {
+    const watch = new Set([...Object.keys(S.positions), ...Object.keys(S.shorts), ...(cfg.favs ? S.favs : [])]);
+    for (const sym of watch) {
+      const a = BY[sym];
+      if (!a || !a.prevClose) continue;
+      const ch = dayChg(a);
+      if (Math.abs(ch) * 100 < cfg.pct) continue;
+      const day = new Date(a.time * 1000).toISOString().slice(0, 10);
+      const key = `${sym}:${day}:${ch > 0 ? "u" : "d"}`;
+      if (S.alertSeen[key]) continue;
+      S.alertSeen[key] = today;
+      const why = S.positions[sym] ? "que tu possèdes" : S.shorts[sym] ? "que tu as vendue à découvert" : "de tes favoris";
+      notify(`${a.name} (${why}) ${ch > 0 ? "📈 monte" : "📉 baisse"} de ${fmtP(ch).replace(/^[+-]/, "")} aujourd'hui (${priceStr(a)}).`, sym);
+    }
+  }
+  const keepPA = [];
+  for (const pa of S.priceAlerts) {
+    const a = BY[pa.sym];
+    if (a && (pa.dir === "above" ? a.price >= pa.px : a.price <= pa.px)) notify(`${a.name} est passé ${pa.dir === "above" ? "au-dessus" : "en dessous"} de ${priceStr(a, pa.px)} : il est à ${priceStr(a)}.`, pa.sym);
+    else keepPA.push(pa);
+  }
+  S.priceAlerts = keepPA;
+  for (const [k, d] of Object.entries(S.alertSeen)) if (d < new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10)) delete S.alertSeen[k];
+  renderBell();
+}
+function renderBell() {
+  const b = $("#bellChip");
+  if (b) b.innerHTML = `🔔${S.alertUnread ? `<i class="bell-n">${S.alertUnread > 9 ? "9+" : S.alertUnread}</i>` : ""}`;
 }
 
 // ---------- Trophées ----------
@@ -280,6 +416,13 @@ const TROPHIES = [
   { id: "world", ic: "🌍", t: "Tour du monde", d: "Détenir des actifs français, américains et d'ailleurs" },
   { id: "limit", ic: "🎯", t: "Stratège", d: "Placer un ordre à cours limité" },
   { id: "stop", ic: "🛡️", t: "Prudent", d: "Placer un stop-loss" },
+  { id: "trail", ic: "🪢", t: "Stop suiveur", d: "Placer un stop suiveur qui protège tes gains" },
+  { id: "short", ic: "🐻", t: "L'ours", d: "Parier à la baisse avec une vente à découvert" },
+  { id: "short_win", ic: "🎯", t: "Bien vu !", d: "Racheter une vente à découvert avec un gain" },
+  { id: "dividend", ic: "💶", t: "Rentier", d: "Toucher ton premier dividende" },
+  { id: "retro", ic: "⏳", t: "Voyageur du temps", d: "Terminer un scénario « Remonter le temps »" },
+  { id: "retro_beat", ic: "🦸", t: "Plus fort que l'histoire", d: "Faire mieux que l'indice dans un scénario rétro" },
+  { id: "retro_all", ic: "🕰️", t: "Historien de la bourse", d: "Terminer tous les scénarios rétro" },
   { id: "active", ic: "⚡", t: "Trader actif", d: "Réaliser 10 opérations" },
   { id: "plus5", ic: "📈", t: "+5 %", d: "Portefeuille en hausse de 5 %" },
   { id: "plus10", ic: "🔥", t: "+10 %", d: "Portefeuille en hausse de 10 %" },
@@ -298,7 +441,7 @@ function checkTrophies() {
   const h = S.history;
   if (h.some((x) => x.side === "buy")) got("first_buy");
   if (h.some((x) => x.side === "sell")) got("first_sell");
-  if (h.some((x) => x.pnl > 0)) got("profit_sale");
+  if (h.some((x) => x.side === "sell" && x.pnl > 0)) got("profit_sale");
   if (h.some((x) => x.side === "buy" && BY[x.sym]?.type === "index")) got("index");
   if (h.some((x) => x.side === "buy" && BY[x.sym]?.type === "crypto")) got("crypto");
   const syms = Object.keys(S.positions);
@@ -307,7 +450,15 @@ function checkTrophies() {
   if (regions.has("France") && regions.has("USA") && [...regions].some((r) => r && r !== "France" && r !== "USA")) got("world");
   if (S.everLimit) got("limit");
   if (S.everStop) got("stop");
-  if (h.length >= 10) got("active");
+  if (S.everTrail) got("trail");
+  if (h.some((x) => x.side === "short")) got("short");
+  if (h.some((x) => x.side === "cover" && x.pnl > 0)) got("short_win");
+  if (h.some((x) => x.side === "div" && x.pnl > 0)) got("dividend");
+  const rb = S.retro.best || {};
+  if (Object.keys(rb).length) got("retro");
+  if (Object.values(rb).some((r) => r.perf > r.ref)) got("retro_beat");
+  if (RETRO_LIST && RETRO_LIST.length && RETRO_LIST.every((x) => rb[x.id])) got("retro_all");
+  if (h.filter((x) => x.side !== "div").length >= 10) got("active");
   if (D) {
     const perf = totalValue() / S.start - 1;
     if (perf >= 0.05) got("plus5");
@@ -567,14 +718,15 @@ function qdayHtml() {
 }
 
 function renderPortfolio() {
-  const hv = holdingsValue(), v = S.cash + hv, perf = v - S.start;
+  const hv = holdingsValue(), sv = shortsValue(), v = S.cash + hv - sv, perf = v - S.start;
   $("#bench").innerHTML = D ? benchHtml(v) : "";
-  const latent = Object.entries(S.positions).reduce((s, [sym, p]) => s + (BY[sym] ? p.qty * priceEUR(BY[sym]) - p.cost : 0), 0);
+  const latent = Object.entries(S.positions).reduce((s, [sym, p]) => s + (BY[sym] ? p.qty * priceEUR(BY[sym]) - p.cost : 0), 0)
+    + Object.entries(S.shorts).reduce((s, [sym, p]) => s + (BY[sym] ? p.proceeds - p.qty * priceEUR(BY[sym]) : 0), 0);
   $("#kpis").innerHTML = `
     <div class="kpi main"><div class="l">Valeur totale</div><div class="v">${fmtE(v)}</div><div class="${sign(perf)}"><b>${plus(perf)} (${fmtP(perf / S.start)})</b> depuis le début</div></div>
     <div class="kpi"><div class="l">💵 Argent disponible</div><div class="v">${fmtE(S.cash)}</div><div class="muted small">pour acheter</div></div>
-    <div class="kpi"><div class="l">📦 Investi (valeur actuelle)</div><div class="v">${fmtE(hv)}</div><div class="muted small">${Object.keys(S.positions).length} position(s)</div></div>
-    <div class="kpi"><div class="l"><span class="term" data-term="Plus-value latente">Gains latents</span> · réalisés</div><div class="v ${sign(latent)}">${plus(latent)}</div><div class="small">Réalisés : <b class="${sign(S.realized)}">${plus(S.realized)}</b> · Frais payés : ${fmtE(S.fees)}</div></div>`;
+    <div class="kpi"><div class="l">📦 Investi (valeur actuelle)</div><div class="v">${fmtE(hv)}</div><div class="muted small">${Object.keys(S.positions).length} position(s)${sv ? ` · <span class="down">à découvert : −${fmtE(sv)}</span> <span class="term" data-term="Vente à découvert">ⓘ</span>` : ""}</div></div>
+    <div class="kpi"><div class="l"><span class="term" data-term="Plus-value latente">Gains latents</span> · réalisés</div><div class="v ${sign(latent)}">${plus(latent)}</div><div class="small">Réalisés : <b class="${sign(S.realized)}">${plus(S.realized)}</b> · Frais payés : ${fmtE(S.fees)}${S.divTotal ? ` · <span class="term" data-term="Dividende">Dividendes</span> : <b class="${sign(S.divTotal)}">${plus(S.divTotal)}</b>` : ""}</div></div>`;
   lineChart($("#perfChart"), S.snaps.length > 1 ? S.snaps.concat(D ? [[nowS(), v]] : []) : null, { base: S.start, fmt: (x) => fmtE(x).replace(/,\d\d/, ""), timeFmt: (t) => new Date(t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) });
 
   const pos = Object.entries(S.positions).map(([sym, p]) => ({ sym, p, a: BY[sym] })).filter((x) => x.a);
@@ -588,23 +740,49 @@ function renderPortfolio() {
   else advice = `<div class="advice">💡 Avec ${pos.length} actif(s), tu es encore peu diversifié. Les pros répartissent sur plusieurs entreprises et pays.</div>`;
   $("#alloc").innerHTML = `<div class="alloc">${donut(parts)}<div class="legend">${parts.map((p) => `<div><span><i style="background:${p.color}"></i>${esc(p.label)}</span><b>${fmtN((p.v / v) * 100, 1)} %</b></div>`).join("")}</div>${advice}</div>`;
 
-  $("#positions").innerHTML = pos.length ? `<div class="table-wrap"><table>
+  const shorts = Object.entries(S.shorts).map(([sym, p]) => ({ sym, p, a: BY[sym] })).filter((x) => x.a);
+  const shortRows = shorts.map(({ sym, p, a }) => {
+    const val = p.qty * priceEUR(a), pnl = p.proceeds - val;
+    return `<tr class="click" data-sym="${sym}"><td><b>${esc(a.name)}</b> <span class="badge short">📉 à découvert</span><div class="muted small">${sym}</div></td><td class="num">−${fmtQ(p.qty)}</td><td class="num">${fmtE(p.proceeds / p.qty)}<div class="muted small">vendu à</div></td><td class="num">${priceStr(a)}</td><td class="num"><b>−${fmtE(val)}</b></td><td class="num ${sign(pnl)}"><b>${plus(pnl)}</b><div class="small">${fmtP(pnl / p.proceeds)}</div></td><td class="num ${sign(dayChg(a))}">${fmtP(dayChg(a))}</td></tr>`;
+  }).join("");
+  $("#positions").innerHTML = pos.length || shorts.length ? `<div class="table-wrap"><table>
     <tr><th>Actif</th><th class="num">Quantité</th><th class="num"><span class="term" data-term="PRU">PRU</span></th><th class="num">Cours</th><th class="num">Valeur</th><th class="num">+/- value</th><th class="num">Jour</th></tr>
     ${pos.map(({ sym, p, a }) => {
       const val = p.qty * priceEUR(a), pnl = val - p.cost, pru = p.cost / p.qty;
       return `<tr class="click" data-sym="${sym}"><td><b>${esc(a.name)}</b><div class="muted small">${sym}</div></td><td class="num">${fmtQ(p.qty)}</td><td class="num">${fmtE(pru)}</td><td class="num">${priceStr(a)}</td><td class="num"><b>${fmtE(val)}</b></td><td class="num ${sign(pnl)}"><b>${plus(pnl)}</b><div class="small">${fmtP(pnl / p.cost)}</div></td><td class="num ${sign(dayChg(a))}">${fmtP(dayChg(a))}</td></tr>`;
-    }).join("")}</table></div><p class="muted small">Clique sur une ligne pour acheter plus, vendre ou poser un stop-loss. Les valeurs des actifs étrangers sont converties en euros.</p>`
+    }).join("")}${shortRows}</table></div><p class="muted small">Clique sur une ligne pour acheter plus, vendre, racheter ou poser un stop-loss. Les valeurs des actifs étrangers sont converties en euros.${shorts.length ? " Une vente à découvert est une dette : tu devras racheter les actions, donc sa valeur compte en négatif." : ""}</p>`
     : `<div class="empty"><div class="big">💼</div>Aucune position pour l'instant.<br><button class="btn primary" data-goto="marche" style="margin-top:10px">Explorer les marchés</button></div>`;
 }
 
 function renderOrders() {
-  const typeName = { market: "Au marché (attend l'ouverture)", limit: "À cours limité", stop: "Stop-loss" };
+  renderAlerts();
+  const typeName = { market: "Au marché (attend l'ouverture)", limit: "À cours limité", stop: "Stop-loss", trail: "Stop suiveur" };
+  const sideCls = (x) => (x === "buy" || x === "cover" || x === "div" ? "up" : "down");
   $("#pending").innerHTML = S.orders.length ? `<div class="table-wrap"><table><tr><th>Date</th><th>Actif</th><th>Sens</th><th>Type</th><th class="num">Quantité</th><th class="num">Prix déclencheur</th><th class="num">Cours actuel</th><th></th></tr>
-    ${S.orders.map((o) => { const a = BY[o.sym]; return `<tr><td>${new Date(o.created).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td><b>${esc(a?.name || o.sym)}</b></td><td class="${o.side === "buy" ? "up" : "down"}">${o.side === "buy" ? "Achat" : "Vente"}</td><td>${typeName[o.type]}</td><td class="num">${fmtQ(o.qty)}</td><td class="num">${o.limit ? priceStr(a, o.limit) : "—"}</td><td class="num">${a ? priceStr(a) : "—"}</td><td><button class="btn small danger" data-cancel="${o.id}">Annuler</button></td></tr>`; }).join("")}
-    </table></div>` : `<div class="empty">Aucun ordre en attente.<div class="small">Astuce : dans la fiche d'un actif, choisis « Limite » ou « Stop-loss » pour programmer un ordre.</div></div>`;
+    ${S.orders.map((o) => { const a = BY[o.sym]; const trig = o.type === "trail" ? (a ? priceStr(a, trailTrigger(o)) : "—") + `<div class="muted small">−${fmtN(o.trail * 100, 1)} % sous le plus haut</div>` : o.limit ? priceStr(a, o.limit) : "—"; return `<tr><td>${new Date(o.created).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td><b>${esc(a?.name || o.sym)}</b></td><td class="${sideCls(o.side)}">${SIDE[o.side]}</td><td>${typeName[o.type]}</td><td class="num">${fmtQ(o.qty)}</td><td class="num">${trig}</td><td class="num">${a ? priceStr(a) : "—"}</td><td><button class="btn small danger" data-cancel="${o.id}">Annuler</button></td></tr>`; }).join("")}
+    </table></div>` : `<div class="empty">Aucun ordre en attente.<div class="small">Astuce : dans la fiche d'un actif, choisis « Limite », « Stop » ou « Suiveur » pour programmer un ordre.</div></div>`;
   $("#history").innerHTML = S.history.length ? `<div class="table-wrap"><table><tr><th>Date</th><th>Actif</th><th>Opération</th><th class="num">Quantité</th><th class="num">Prix</th><th class="num">Montant</th><th class="num">Frais</th><th class="num">Gain réalisé</th></tr>
-    ${S.history.map((h) => { const a = BY[h.sym]; return `<tr><td>${new Date(h.t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td><b>${esc(a?.name || h.sym)}</b></td><td class="${h.side === "buy" ? "up" : "down"}">${h.side === "buy" ? "Achat" : "Vente"}<div class="muted small">${esc(h.reason)}</div></td><td class="num">${fmtQ(h.qty)}</td><td class="num">${a ? priceStr(a, h.native) : fmtE(h.px)}</td><td class="num">${fmtE(h.qty * h.px)}</td><td class="num">${fmtE(h.fee)}</td><td class="num ${sign(h.pnl)}">${h.pnl != null ? plus(h.pnl) : "—"}</td></tr>`; }).join("")}
+    ${S.history.map((h) => { const a = BY[h.sym]; return `<tr><td>${new Date(h.t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</td><td><b>${esc(a?.name || h.sym)}</b></td><td class="${sideCls(h.side)}">${h.side === "div" ? (h.pnl >= 0 ? "💶 Dividende reçu" : "💸 Dividende payé") : SIDE[h.side] || h.side}<div class="muted small">${esc(h.reason)}</div></td><td class="num">${fmtQ(h.qty)}</td><td class="num">${h.side === "div" ? fmtE(h.px) + "/action" : a ? priceStr(a, h.native) : fmtE(h.px)}</td><td class="num">${fmtE(h.side === "div" ? Math.abs(h.pnl) : h.qty * h.px)}</td><td class="num">${fmtE(h.fee)}</td><td class="num ${sign(h.pnl)}">${h.pnl != null ? plus(h.pnl) : "—"}</td></tr>`; }).join("")}
     </table></div>` : `<div class="empty"><div class="big">📜</div>Aucune opération pour l'instant.</div>`;
+}
+function renderAlerts() {
+  const cfg = S.alertCfg, box = $("#alertsBody");
+  if (!box) return;
+  S.alertUnread = 0; save(); renderBell();
+  const perm = "Notification" in window ? Notification.permission : "unsupported";
+  box.innerHTML = `
+    <div class="settings">
+      <label class="switch-row"><input type="checkbox" id="alertOn" ${cfg.on ? "checked" : ""}/> <span>M'alerter quand une action que je possède bouge de plus de
+        <select id="alertPct">${[3, 5, 10].map((x) => `<option value="${x}" ${cfg.pct === x ? "selected" : ""}>${x} %</option>`).join("")}</select> dans la journée</span></label>
+      <label class="switch-row"><input type="checkbox" id="alertFavs" ${cfg.favs ? "checked" : ""}/> <span>Aussi pour mes ⭐ favoris</span></label>
+      <div class="reset-row">${cfg.notif && perm === "granted"
+        ? `<span class="small">✅ Notifications du navigateur activées</span><button class="btn small ghost" id="notifOff">Désactiver</button>`
+        : `<button class="btn ghost" id="notifBtn">📲 Recevoir aussi des notifications</button>`}</div>
+      <p class="muted small">Le jeu vérifie les prix toutes les minutes tant qu'il est ouvert (même dans un autre onglet). Quand tu reviens après une absence, les alertes du jour s'affichent aussitôt. Sur iPhone, les notifications ne marchent que si BourseLab est ajouté à l'écran d'accueil.</p>
+    </div>
+    ${S.priceAlerts.length ? `<h3 class="small" style="margin:14px 0 6px">🎯 Mes alertes de prix</h3>${S.priceAlerts.map((x) => { const a = BY[x.sym]; return `<div class="alert-item"><span><b>${esc(a?.name || x.sym)}</b> ${x.dir === "above" ? "au-dessus de" : "en dessous de"} ${a ? priceStr(a, x.px) : x.px} <span class="muted small">(actuellement ${a ? priceStr(a) : "—"})</span></span><button class="btn small danger" data-delalert="${x.id}">Supprimer</button></div>`; }).join("")}` : `<p class="muted small">💡 Pour être prévenu à un prix précis, ouvre la fiche d'une action : en bas de la case d'achat, « M'alerter si le prix passe… ».</p>`}
+    <h3 class="small" style="margin:14px 0 6px">Dernières alertes</h3>
+    ${S.alertLog.length ? S.alertLog.slice(0, 15).map((x) => `<div class="alert-item ${x.sym ? "click" : ""}" ${x.sym ? `data-sym="${esc(x.sym)}"` : ""}><span>${esc(x.text)}</span><span class="muted small">${new Date(x.t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</span></div>`).join("") : `<div class="muted small">Aucune alerte pour l'instant.</div>`}`;
 }
 
 async function renderLeaderboard() {
@@ -639,8 +817,10 @@ function stats(a) {
 
 function openAsset(sym) {
   openSym = sym; range = "1J";
-  tr = { side: S.positions[sym] ? tr.side : "buy", type: "market", mode: "eur" };
-  if (!S.positions[sym]) tr.side = "buy";
+  tr = { side: tr.side, type: "market", mode: "eur" };
+  if (!S.positions[sym] && tr.side === "sell") tr.side = "buy";
+  if (!S.shorts[sym] && tr.side === "cover") tr.side = "buy";
+  if (tr.side === "short" && BY[sym]?.type === "crypto") tr.side = "buy";
   $("#assetModal").hidden = false;
   $("#assetModal .modal-card").scrollTop = 0;
   document.body.style.overflow = "hidden";
@@ -699,6 +879,8 @@ function renderDetail(full) {
     <div class="stat"><div class="l">Plus bas 1 an</div><div class="v">${priceStr(a, st.lo)}</div></div>
     <div class="stat"><div class="l"><span class="term" data-term="Volatilité">Volatilité (risque)</span></div><div class="v ${st.volLbl[1]}">${st.volLbl[0]} · ${fmtN(st.vol * 100, 0)} %/an</div></div>
     <div class="stat"><div class="l">Prix en euros</div><div class="v">${fmtE(priceEUR(a))}</div></div>
+    ${a.type === "stock" ? (() => { const di = divInfo(a); return `<div class="stat" style="grid-column:1/-1"><div class="l"><span class="term" data-term="Rendement du dividende">Dividende sur 12 mois</span></div><div class="v">${di.sum ? `${fmtN(di.sum, di.sum < 1 ? 3 : 2)} ${CUR_SYM[a.currency] || a.currency} par action · rendement <b class="up">${fmtN(di.yield * 100, 1)} %</b><div class="muted small">Dernier détachement : ${new Date(di.last[0] * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} (${fmtN(di.last[1], di.last[1] < 1 ? 3 : 2)} ${CUR_SYM[a.currency] || a.currency}). Si tu as l'action la veille du prochain détachement, tu touches le dividende.</div>` : `<span class="muted">Aucun dividende versé ces 12 derniers mois</span>`}</div></div>`; })() : ""}
+    ${S.shorts[a.symbol] ? (() => { const sp = S.shorts[a.symbol], val = sp.qty * priceEUR(a); return `<div class="stat" style="grid-column:1/-1;background:rgba(244,63,94,.12)"><div class="l">Ta vente à découvert</div><div class="v">${fmtQ(sp.qty)} × vendues à ${fmtE(sp.proceeds / sp.qty)} · à racheter ${fmtE(val)} · <span class="${sign(sp.proceeds - val)}">${plus(sp.proceeds - val)}</span></div></div>`; })() : ""}
     ${p ? `<div class="stat" style="grid-column:1/-1;background:rgba(124,92,255,.15)"><div class="l">Ta position</div><div class="v">${fmtQ(p.qty)} × · PRU ${fmtE(p.cost / p.qty)} · valeur ${fmtE(p.qty * priceEUR(a))} · <span class="${sign(p.qty * priceEUR(a) - p.cost)}">${plus(p.qty * priceEUR(a) - p.cost)}</span></div></div>` : ""}`;
   if (full) renderTrade();
 }
@@ -716,55 +898,93 @@ function renderMembers(a) {
     <div class="members">${list.map(chip).join("")}</div></div>`;
 }
 
+const TYPES = {
+  buy: [["market", "Au marché"], ["limit", "Limite"]],
+  sell: [["market", "Marché"], ["limit", "Limite"], ["stop", "Stop"], ["trail", "Suiveur"]],
+  short: [["market", "Au marché"], ["limit", "Limite"]],
+  cover: [["market", "Au marché"], ["limit", "Limite"], ["stop", "Stop-loss"]],
+};
+const TYPE_HELP = {
+  buy: { market: "Tu achètes tout de suite au prix actuel.", limit: "L'achat se fera seulement si le prix descend à ton prix limite (ou en dessous)." },
+  sell: {
+    market: "Tu vends tout de suite au prix actuel.",
+    limit: "La vente se fera seulement si le prix monte à ton prix limite (ou au-dessus). Pratique pour encaisser un gain.",
+    stop: "Stop-loss : filet de sécurité. Vente automatique si le prix tombe à ce niveau ou en dessous.",
+    trail: "Stop suiveur : un stop-loss qui monte tout seul quand le prix monte. Il vend si le prix recule de X % depuis son plus haut. Tu protèges tes gains sans plafonner la hausse.",
+  },
+  short: {
+    market: "Tu empruntes des actions et tu les vends tout de suite. Tu gagnes si le prix baisse (tu les rachèteras moins cher), tu perds s'il monte.",
+    limit: "La vente à découvert se fera seulement si le prix monte jusqu'à ton prix limite.",
+  },
+  cover: {
+    market: "Tu rachètes tout de suite les actions empruntées pour clôturer ton pari à la baisse.",
+    limit: "Rachat automatique si le prix descend à ce niveau : tu encaisses ton gain.",
+    stop: "Stop-loss de vente à découvert : rachat automatique si le prix MONTE à ce niveau, pour limiter ta perte.",
+  },
+};
 function renderTrade() {
-  const a = BY[openSym], p = S.positions[a.symbol], open = isOpen(a);
+  const a = BY[openSym], p = S.positions[a.symbol], sp = S.shorts[a.symbol], open = isOpen(a);
   const el = $("#trade");
-  const types = tr.side === "buy" ? [["market", "Au marché"], ["limit", "Limite"]] : [["market", "Au marché"], ["limit", "Limite"], ["stop", "Stop-loss"]];
+  if (tr.side === "cover" && !sp) tr.side = "short";
+  const types = TYPES[tr.side];
   if (!types.some((t) => t[0] === tr.type)) tr.type = "market";
-  const typeHelp = {
-    market: tr.side === "buy" ? "Tu achètes tout de suite au prix actuel." : "Tu vends tout de suite au prix actuel.",
-    limit: tr.side === "buy" ? "L'achat se fera seulement si le prix descend à ton prix limite (ou en dessous)." : "La vente se fera seulement si le prix monte à ton prix limite (ou au-dessus).",
-    stop: "Filet de sécurité : vente automatique si le prix tombe à ce niveau ou en dessous.",
-  }[tr.type];
+  const unit = a.type === "index" ? "points" : CUR_SYM[a.currency] || a.currency;
+  const defPx = { limit: { buy: 0.98, sell: 1.05, short: 1.03, cover: 0.95 }, stop: { sell: 0.95, cover: 1.08 } }[tr.type]?.[tr.side];
+  const sides = [["buy", "Acheter"], ["sell", "Vendre"], ["short", "📉 À découvert"]].concat(sp ? [["cover", "Racheter"]] : []);
+  const btn = { buy: "Acheter", sell: "Vendre", short: "Vendre à découvert", cover: "Racheter" }[tr.side];
   el.innerHTML = `
-    <div class="seg"><button class="buy ${tr.side === "buy" ? "active" : ""}" data-side="buy">Acheter</button><button class="sell ${tr.side === "sell" ? "active" : ""} ${p ? "" : "na"}" data-side="sell">Vendre</button></div>
-    <div class="seg ${types.length === 3 ? "three" : "mode"}" style="grid-template-columns:repeat(${types.length},1fr)">${types.map(([k, l]) => `<button data-type="${k}" class="${tr.type === k ? "active" : ""}">${l}</button>`).join("")}</div>
-    <div class="help" style="margin:-4px 0 10px">${typeHelp}</div>
+    <div class="seg sides" style="grid-template-columns:repeat(${sides.length},1fr)">${sides.map(([k, l]) => `<button class="${k} ${tr.side === k ? "active" : ""} ${k === "sell" && !p ? "na" : ""} ${k === "short" && a.type === "crypto" ? "na" : ""}" data-side="${k}">${l}</button>`).join("")}</div>
+    <div class="seg mode" style="grid-template-columns:repeat(${types.length},1fr)">${types.map(([k, l]) => `<button data-type="${k}" class="${tr.type === k ? "active" : ""}">${l}</button>`).join("")}</div>
+    <div class="help" style="margin:-4px 0 10px">${TYPE_HELP[tr.side][tr.type]} ${tr.side === "short" ? `<span class="term" data-term="Vente à découvert">ⓘ</span>` : tr.type === "trail" ? `<span class="term" data-term="Stop suiveur">ⓘ</span>` : ""}</div>
     ${!open && tr.type === "market" ? `<div class="warnbox">🌙 Le marché est fermé. Ton ordre sera exécuté automatiquement à la réouverture, au premier prix disponible.</div>` : ""}
-    ${tr.type !== "market" ? `<div class="field"><label>${tr.type === "stop" ? "Prix de déclenchement" : "Prix limite"} (${a.type === "index" ? "points" : CUR_SYM[a.currency] || a.currency})</label><input type="number" id="limitPx" step="any" value="${(tr.type === "stop" ? a.price * 0.95 : tr.side === "buy" ? a.price * 0.98 : a.price * 1.05).toFixed(2)}"></div>` : ""}
+    ${tr.type === "limit" || tr.type === "stop" ? `<div class="field"><label>${tr.type === "stop" ? "Prix de déclenchement" : "Prix limite"} (${unit})</label><input type="number" id="limitPx" step="any" value="${(a.price * defPx).toFixed(2)}"></div>` : ""}
+    ${tr.type === "trail" ? `<div class="field"><label>Écart sous le plus haut (%)</label><input type="number" id="trailPct" min="1" max="50" step="0.5" value="5"><div class="help" id="trailHelp"></div></div>` : ""}
     <div class="seg mode" style="margin-bottom:8px"><button data-mode="eur" class="${tr.mode === "eur" ? "active" : ""}">Montant en €</button><button data-mode="qty" class="${tr.mode === "qty" ? "active" : ""}">Quantité</button></div>
-    <div class="field"><label>${tr.mode === "eur" ? "Combien veux-tu " + (tr.side === "buy" ? "investir" : "vendre") + " ? (€)" : "Nombre de parts"}</label><input type="number" id="amt" min="0" step="any" placeholder="${tr.mode === "eur" ? "ex : 500" : "ex : 2"}">
+    <div class="field"><label>${tr.mode === "eur" ? { buy: "Combien veux-tu investir ? (€)", sell: "Combien veux-tu vendre ? (€)", short: "Pour combien veux-tu parier à la baisse ? (€)", cover: "Pour combien veux-tu racheter ? (€)" }[tr.side] : "Nombre de parts"}</label><input type="number" id="amt" min="0" step="any" placeholder="${tr.mode === "eur" ? "ex : 500" : "ex : 2"}">
       <div class="quick">${[0.1, 0.25, 0.5, 1].map((f) => `<button data-q="${f}">${f === 1 ? "Max" : f * 100 + " %"}</button>`).join("")}</div></div>
     <div class="summary" id="summary"></div>
-    <button class="btn ${tr.side}" id="go">${tr.side === "buy" ? "Acheter" : "Vendre"} ${esc(a.name)}</button>
-    <div class="help">💵 Disponible : <b>${fmtE(S.cash)}</b>${p ? ` · Tu possèdes <b>${fmtQ(p.qty)}</b> part(s)` : ""}<br>Les parts fractionnées (ex : 0,5 action) sont autorisées, comme sur certaines applis.</div>`;
+    <button class="btn ${tr.side === "buy" || tr.side === "cover" ? "buy" : "sell"}" id="go">${btn} ${esc(a.name)}</button>
+    <div class="help">💵 Disponible : <b>${fmtE(S.cash)}</b>${p ? ` · Tu possèdes <b>${fmtQ(p.qty)}</b> part(s)` : ""}${sp ? ` · Vendu à découvert : <b>${fmtQ(sp.qty)}</b> part(s)` : ""}
+      ${tr.side === "short" ? `<br>📉 Tu peux encore parier à la baisse pour <b>${fmtE(shortRoom())}</b>.` : ""}<br>Les parts fractionnées (ex : 0,5 action) sont autorisées, comme sur certaines applis.</div>
+    <div class="alert-box">
+      <div class="small"><b>🔔 M'alerter si le prix passe</b></div>
+      <div class="alert-row"><input type="number" id="alertPx" step="any" value="${(a.price * 1.05).toFixed(2)}"><span class="muted small">${unit}</span><button class="btn small ghost" id="addAlert">Créer l'alerte</button></div>
+      ${S.priceAlerts.filter((x) => x.sym === a.symbol).map((x) => `<div class="small">• ${x.dir === "above" ? "au-dessus de" : "en dessous de"} ${priceStr(a, x.px)} <button class="linkish" data-delalert="${x.id}">supprimer</button></div>`).join("")}
+    </div>`;
   updateSummary();
 }
 
 function readOrder() {
-  const a = BY[openSym], p = S.positions[a.symbol];
+  const a = BY[openSym], p = S.positions[a.symbol], sp = S.shorts[a.symbol];
   const v = parseFloat(($("#amt")?.value || "").replace(",", "."));
-  const lim = tr.type !== "market" ? parseFloat(($("#limitPx")?.value || "").replace(",", ".")) : null;
+  const lim = tr.type === "limit" || tr.type === "stop" ? parseFloat(($("#limitPx")?.value || "").replace(",", ".")) : null;
+  const trail = tr.type === "trail" ? parseFloat(($("#trailPct")?.value || "").replace(",", ".")) / 100 : null;
   const refNative = lim || a.price;
   const refEUR = toEUR(refNative, a.currency);
   let qty = !(v > 0) ? 0 : tr.mode === "eur" ? v / refEUR : v;
-  if (tr.side === "buy" && tr.mode === "eur" && S.settings.fees && qty > 0) qty = (v - feeFor(v)) / refEUR;
+  if ((tr.side === "buy" || tr.side === "cover") && tr.mode === "eur" && S.settings.fees && qty > 0) qty = (v - feeFor(v)) / refEUR;
   qty = Math.floor(qty * 1e4) / 1e4;
-  return { a, p, qty, lim, refEUR, gross: qty * refEUR, fee: qty > 0 ? feeFor(qty * refEUR) : 0 };
+  return { a, p, sp, qty, lim, trail, refEUR, gross: qty * refEUR, fee: qty > 0 ? feeFor(qty * refEUR) : 0 };
 }
 function updateSummary() {
   const o = readOrder();
-  const total = o.side === "sell" || tr.side === "sell" ? o.gross - o.fee : o.gross + o.fee;
+  const pays = tr.side === "buy" || tr.side === "cover";
+  const total = pays ? o.gross + o.fee : o.gross - o.fee;
   let warn = "";
   if (tr.side === "buy" && o.gross + o.fee > S.cash + 1e-6) warn = `<div class="down small">⚠️ Pas assez d'argent disponible.</div>`;
   if (tr.side === "sell" && o.p && o.qty > o.p.qty + 1e-9) warn = `<div class="down small">⚠️ Tu n'as que ${fmtQ(o.p.qty)} part(s).</div>`;
+  if (tr.side === "short" && o.gross > shortRoom() + 1e-6) warn = `<div class="down small">⚠️ Tu ne peux parier à la baisse que pour ${fmtE(shortRoom())} de plus.</div>`;
+  if (tr.side === "cover" && o.sp && o.qty > o.sp.qty + 1e-9) warn = `<div class="down small">⚠️ Tu n'as que ${fmtQ(o.sp.qty)} part(s) à racheter.</div>`;
+  if (tr.type === "trail" && $("#trailHelp")) $("#trailHelp").innerHTML = o.trail > 0 ? `Aujourd'hui, la vente se déclencherait sous <b>${priceStr(o.a, o.a.price * (1 - o.trail))}</b>. Si le prix monte, ce seuil monte avec lui.` : "";
   $("#summary").innerHTML = `
     <div><span>Quantité</span><b>${fmtQ(o.qty)}</b></div>
-    <div><span>Prix ${tr.type === "market" ? "actuel" : "visé"} (en €)</span><span>${fmtE(o.refEUR)}</span></div>
+    <div><span>Prix ${tr.type === "market" || tr.type === "trail" ? "actuel" : "visé"} (en €)</span><span>${fmtE(o.refEUR)}</span></div>
     <div><span><span class="term" data-term="Frais de courtage">Frais</span></span><span>${fmtE(o.fee)}</span></div>
-    <div class="total"><span>${tr.side === "buy" ? "Total à payer" : "Tu recevras"}</span><span>${fmtE(total)}</span></div>${warn}
+    <div class="total"><span>${pays ? "Total à payer" : "Tu recevras"}</span><span>${fmtE(total)}</span></div>${warn}
     ${tr.side === "buy" && o.qty > 0 ? `<div class="risk">🎲 Si le prix <b class="up">monte de 10 %</b> : <b class="up">+${fmtE(o.gross * 0.1)}</b> · s'il <b class="down">baisse de 10 %</b> : <b class="down">−${fmtE(o.gross * 0.1)}</b><br>Ça représenterait <b>${fmtN((o.gross / totalValue()) * 100, 0)} %</b> de ton portefeuille${o.gross / totalValue() > 0.3 ? " : c'est beaucoup sur un seul actif ⚠️" : "."}</div>` : ""}
-    ${tr.side === "sell" && o.qty > 0 && o.p ? (() => { const g = o.gross - o.fee - (o.p.cost / o.p.qty) * o.qty; return `<div class="risk">Résultat de cette vente : <b class="${sign(g)}">${plus(g)}</b> ${g >= 0 ? "de plus-value 🎉" : "de moins-value"}</div>`; })() : ""}`;
+    ${tr.side === "short" && o.qty > 0 ? `<div class="risk">🎲 Si le prix <b class="down">baisse de 10 %</b> : <b class="up">+${fmtE(o.gross * 0.1)}</b> · s'il <b class="up">monte de 10 %</b> : <b class="down">−${fmtE(o.gross * 0.1)}</b><br>⚠️ Ton gain est limité (le prix ne peut pas descendre sous 0), mais ta perte ne l'est pas : si l'action double, tu perds 100 %. Si elle monte de 50 %, le courtier rachète d'office (<span class="term" data-term="Appel de marge">appel de marge</span>).</div>` : ""}
+    ${tr.side === "sell" && o.qty > 0 && o.p ? (() => { const g = o.gross - o.fee - (o.p.cost / o.p.qty) * o.qty; return `<div class="risk">Résultat de cette vente : <b class="${sign(g)}">${plus(g)}</b> ${g >= 0 ? "de plus-value 🎉" : "de moins-value"}</div>`; })() : ""}
+    ${tr.side === "cover" && o.qty > 0 && o.sp ? (() => { const g = (o.sp.proceeds / o.sp.qty) * o.qty - o.gross - o.fee; return `<div class="risk">Résultat de ce rachat : <b class="${sign(g)}">${plus(g)}</b> ${g >= 0 ? "de gain 🎉 (le prix a baissé)" : "de perte (le prix a monté)"}</div>`; })() : ""}`;
   $("#go").classList.toggle("soft", !(o.qty > 0) || !!warn);
   return warn;
 }
@@ -774,21 +994,29 @@ function submitOrder() {
   if (!(o.qty > 0)) { $("#amt").focus(); return toast(tr.mode === "eur" ? "✏️ Écris d'abord le montant en euros (ou clique sur 10 %, 25 %…)." : "✏️ Écris d'abord le nombre de parts (ou clique sur 10 %, 25 %…).", "err"); }
   if (tr.side === "buy" && o.gross + o.fee > S.cash + 1e-6) return toast(`❌ Pas assez d'argent disponible : il te faut ${fmtE(o.gross + o.fee)} et tu as ${fmtE(S.cash)}.`, "err");
   if (tr.side === "sell" && (!o.p || o.qty > o.p.qty + 1e-9)) return toast(`❌ Tu n'as que ${fmtQ(o.p ? o.p.qty : 0)} part(s) à vendre.`, "err");
-  if (tr.type !== "market" && !(o.lim > 0)) return toast("Indique un prix valide.", "err");
+  if (tr.side === "short" && a.type === "crypto") return toast("❌ La vente à découvert n'est pas possible sur les cryptos dans le jeu.", "err");
+  if (tr.side === "short" && o.gross > shortRoom() + 1e-6) return toast(`❌ Tu ne peux parier à la baisse que pour ${fmtE(shortRoom())} de plus (pas plus que la valeur de ton portefeuille au total).`, "err");
+  if (tr.side === "cover" && (!o.sp || o.qty > o.sp.qty + 1e-9)) return toast(`❌ Tu n'as que ${fmtQ(o.sp ? o.sp.qty : 0)} part(s) à racheter.`, "err");
+  if ((tr.type === "limit" || tr.type === "stop") && !(o.lim > 0)) return toast("Indique un prix valide.", "err");
+  if (tr.type === "trail" && !(o.trail > 0 && o.trail < 0.9)) return toast("Indique un écart valide (par exemple 5 %).", "err");
   if (tr.type === "market" && isOpen(a)) {
     const err = execute(a.symbol, tr.side, o.qty);
     if (err) return toast("❌ " + err, "err");
-    toast(`✅ ${tr.side === "buy" ? "Achat" : "Vente"} de ${fmtQ(o.qty)} ${a.name} à ${priceStr(a)}`, "ok");
+    toast(`✅ ${SIDE[tr.side]} de ${fmtQ(o.qty)} ${a.name} à ${priceStr(a)}`, "ok");
   } else {
-    S.orders.push({ id: uid(), sym: a.symbol, side: tr.side, type: tr.type, qty: o.qty, limit: o.lim, created: Date.now() });
+    const ord = { id: uid(), sym: a.symbol, side: tr.side, type: tr.type, qty: o.qty, limit: o.lim, created: Date.now() };
+    if (tr.type === "trail") { ord.trail = o.trail; ord.peak = a.price; }
+    S.orders.push(ord);
     if (tr.type === "limit") S.everLimit = true;
-    if (tr.type === "stop") S.everStop = true;
+    if (tr.type === "stop" || tr.type === "trail") S.everStop = true;
+    if (tr.type === "trail") S.everTrail = true;
     save();
     toast(`📝 Ordre enregistré. Il s'exécutera automatiquement ${tr.type === "market" ? "à l'ouverture du marché" : "quand le prix sera atteint"}. Retrouve-le dans l'onglet Ordres.`, "ok");
     processOrders();
   }
   snapshot(); checkTrophies();
-  if (!S.positions[a.symbol]) tr.side = "buy";
+  if (tr.side === "sell" && !S.positions[a.symbol]) tr.side = "buy";
+  if (tr.side === "cover" && !S.shorts[a.symbol]) tr.side = "short";
   renderAll(); renderDetail(true);
 }
 
@@ -1008,6 +1236,215 @@ function toast(msg, kind = "") {
   setTimeout(() => t.remove(), 4000);
 }
 
+// ---------- Remonter le temps (mode rétro) ----------
+// Rejoue une vraie période passée en accéléré, avec une partie séparée de 10 000 €.
+let RETRO_LIST = null, RETRO = null, retroTimer = null, retroSpeed = 1, retroErr = null;
+const RSTART = 10000;
+const rg = () => S.retro.game;
+async function loadRetroList() {
+  if (RETRO_LIST) return RETRO_LIST;
+  try {
+    const r = await fetch("data/scenarios/index.json?t=" + Math.floor(Date.now() / 3600e3));
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    RETRO_LIST = await r.json();
+  } catch (e) { retroErr = e.message; RETRO_LIST = []; }
+  return RETRO_LIST;
+}
+async function loadRetro(id) {
+  if (RETRO && RETRO.id === id) return RETRO;
+  const r = await fetch(`data/scenarios/${id}.json?t=${Math.floor(Date.now() / 3600e3)}`);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const d = await r.json();
+  d.evs = (d.events || []).map(([date, ic, text]) => ({ t: Date.parse(date + "T12:00:00Z") / 1000, date, ic, text }));
+  d.by = Object.fromEntries(d.assets.map((a) => [a.s, a]));
+  d.info = (RETRO_LIST || []).find((x) => x.id === id) || { title: id, ic: "⏳" };
+  RETRO = d;
+  return d;
+}
+const rFx = (day) => (RETRO.fx && RETRO.fx[day]) || 1;
+const rPx = (a, day) => (a.cur === "USD" ? a.c[day] / rFx(day) : a.c[day]);
+const rNative = (a, v) => (a.type === "index" ? fmtN(v, 0) + " pts" : fmtN(v, v < 10 ? 3 : 2) + " " + (CUR_SYM[a.cur] || a.cur));
+const rDate = (day, opts = { day: "numeric", month: "long", year: "numeric" }) => new Date(RETRO.days[day] * 1000).toLocaleDateString("fr-FR", opts);
+function rValue(g = rg()) {
+  let v = g.cash;
+  for (const [sym, p] of Object.entries(g.pos)) { const a = RETRO.by[sym]; if (a) v += p.qty * rPx(a, g.day); }
+  return v;
+}
+function retroPause() { clearInterval(retroTimer); retroTimer = null; }
+function retroPlay() {
+  retroPause();
+  if (!rg() || rg().done) return;
+  retroTimer = setInterval(() => retroStep(1, true), 1000 / retroSpeed);
+}
+function retroStep(n, auto) {
+  const g = rg();
+  if (!g || g.done || !RETRO) return retroPause();
+  const last = RETRO.days.length - 1;
+  for (let k = 0; k < n && g.day < last; k++) {
+    g.day++;
+    g.vals.push(+rValue(g).toFixed(2));
+    const ev = RETRO.evs.findIndex((e, i) => i > g.ev && e.t <= RETRO.days[g.day]);
+    if (ev >= 0) {
+      g.ev = RETRO.evs.reduce((m, e, i) => (e.t <= RETRO.days[g.day] ? i : m), g.ev);
+      g.flash = true;
+      if (auto) retroPause(); // on fait une pause pour lire l'info
+      break;
+    }
+  }
+  const wasDone = g.done;
+  if (g.day >= last) retroFinish();
+  save();
+  if (auto && retroTimer && !wasDone && !g.done) retroUpdate(); else renderRetro();
+}
+function retroFinish() {
+  const g = rg(), ref = RETRO.by[RETRO.ref];
+  retroPause();
+  g.done = true;
+  const perf = rValue(g) / g.start - 1, refPerf = ref ? ref.c[ref.c.length - 1] / ref.c[0] - 1 : 0;
+  const prev = S.retro.best[g.id];
+  if (!prev || perf > prev.perf) S.retro.best[g.id] = { perf, ref: refPerf, at: Date.now() };
+  if (perf > refPerf) confetti();
+  checkTrophies();
+}
+function retroTrade(sym, side) {
+  const g = rg(), a = RETRO.by[sym];
+  if (!g || g.done || !a) return;
+  const px = rPx(a, g.day), want = g.amt === "max" ? Infinity : +g.amt;
+  if (side === "buy") {
+    const spend = Math.min(want, g.cash);
+    if (spend < 1) return toast("Plus assez d'argent disponible : vends quelque chose d'abord.", "err");
+    const p = g.pos[sym] || { qty: 0, cost: 0 };
+    p.qty += spend / px; p.cost += spend; g.pos[sym] = p; g.cash -= spend;
+  } else {
+    const p = g.pos[sym];
+    if (!p) return toast(`Tu n'as pas de ${a.name} à vendre.`, "err");
+    const q = Math.min(p.qty, want / px);
+    p.cost -= (p.cost / p.qty) * q; p.qty -= q; g.cash += q * px;
+    if (p.qty < 1e-6) delete g.pos[sym];
+  }
+  g.trades++;
+  g.vals[g.vals.length - 1] = +rValue(g).toFixed(2);
+  save(); retroUpdate();
+}
+async function retroStart(id) {
+  try { await loadRetroList(); await loadRetro(id); } catch (e) { return toast("❌ Impossible de charger ce scénario : " + e.message, "err"); }
+  S.retro.game = { id, day: 0, cash: RSTART, start: RSTART, pos: {}, vals: [RSTART], ev: -1, amt: "1000", trades: 0, done: false };
+  retroSpeed = 1; save(); await renderRetro(); window.scrollTo({ top: 0 });
+}
+
+async function renderRetro() {
+  const box = $("#retroBody");
+  if (!box) return;
+  const g = rg();
+  if (!RETRO_LIST) { box.innerHTML = `<div class="empty"><div class="big">⏳</div>Chargement des scénarios…</div>`; await loadRetroList(); }
+  if (g && (!RETRO || RETRO.id !== g.id)) {
+    try { await loadRetro(g.id); } catch (e) { S.retro.game = null; save(); }
+  }
+  if (!rg()) return renderRetroList(box);
+  renderRetroGame(box);
+}
+function renderRetroList(box) {
+  const list = RETRO_LIST || [];
+  box.innerHTML = `
+    <div class="card learn-head"><div>
+      <h1>⏳ Remonter le temps</h1>
+      <p>Rejoue une <b>vraie période</b> de l'histoire de la bourse, en accéléré, avec les vrais prix de l'époque. Tu pars avec <b>10 000 €</b>, les jours défilent (1 seconde = 1 jour de bourse) et les grandes nouvelles de l'époque tombent au bon moment. À toi de décider : acheter, vendre, ou attendre !</p>
+      <p class="muted small">Ce mode est séparé de ta vraie partie : il ne touche pas à ton portefeuille. Pour aller vite, il n'y a pas de frais et tu achètes au prix de clôture du jour.</p>
+    </div></div>
+    ${!list.length ? `<div class="empty"><div class="big">🕰️</div>Les scénarios ne sont pas encore disponibles${retroErr ? ` (${esc(retroErr)})` : ""}. Reviens dans quelques minutes !</div>` : ""}
+    <div class="scen-grid">${list.map((x) => { const b = S.retro.best[x.id]; return `<div class="card scen">
+      <div class="scen-ic">${x.ic}</div>
+      <h2>${esc(x.title)}</h2>
+      <div class="muted small">${new Date(x.start).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })} → ${new Date(x.end).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })} · ${x.days} jours de bourse · <span class="badge">${esc(x.level)}</span></div>
+      <p>${esc(x.pitch)}</p>
+      ${b ? `<div class="small">🏅 Ton record : <b class="${sign(b.perf)}">${fmtP(b.perf)}</b> <span class="muted">(l'indice : ${fmtP(b.ref)})</span>${b.perf > b.ref ? " 🦸" : ""}</div>` : ""}
+      <button class="btn primary" data-rstart="${x.id}">${b ? "Rejouer" : "Jouer"} ▶</button>
+    </div>`; }).join("")}</div>`;
+}
+// Rendu complet (boutons compris), puis mise à jour légère à chaque jour qui passe
+// (on ne recrée pas les boutons pendant la lecture, sinon ils deviennent impossibles à cliquer)
+function renderRetroGame(box) {
+  const g = rg(), R = RETRO, ref = R.by[R.ref];
+  const playing = !!retroTimer;
+  const rows = R.assets.map((a) => `<tr data-row="${a.s}"><td><b>${esc(a.name)}</b><div class="muted small">${a.type === "index" ? "Indice" : a.type === "crypto" ? "Crypto" : esc(a.s)}</div></td>
+      <td class="c-sp"></td><td class="num c-px"></td><td class="num c-ch0"></td><td class="num c-have"></td>
+      <td class="rbtns">${g.done ? "" : `<button class="btn small buy" data-rbuy="${a.s}">Acheter</button><button class="btn small sell" data-rsell="${a.s}">Vendre</button>`}</td></tr>`).join("");
+  box.innerHTML = `
+    <div class="card retro-top">
+      <div class="retro-title"><span class="scen-ic">${R.info.ic}</span><div><div class="muted small">${esc(R.info.title)}</div><div class="retro-date" id="rDate"></div></div></div>
+      <div class="retro-prog"><i id="rProg"></i></div>
+      <div class="muted small" id="rDay"></div>
+      ${g.done ? "" : `<div class="retro-ctrl">
+        <button class="btn ${playing ? "ghost" : "primary"}" data-rplay>${playing ? "⏸ Pause" : "▶ Lecture"}</button>
+        ${[1, 3, 8].map((x) => `<button class="chip ${retroSpeed === x ? "active" : ""}" data-rspeed="${x}">×${x}</button>`).join("")}
+        <button class="btn ghost" data-rnext="1">+1 jour</button><button class="btn ghost" data-rnext="5">+1 semaine</button>
+        <button class="btn small danger" data-rquit>Abandonner</button>
+      </div>`}
+    </div>
+    <div id="rEnd"></div>
+    <div id="rFlash"></div>
+    <div class="kpis" id="rKpis"></div>
+    <div class="two-col">
+      <div class="card"><div class="card-head"><h2>📊 ${esc(ref?.name || "Indice")}</h2></div><div id="retroRef" class="chart-box small-chart"></div></div>
+      <div class="card"><div class="card-head"><h2>💼 Ton portefeuille</h2></div><div id="retroMe" class="chart-box small-chart"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Les actifs de l'époque</h2>
+        ${g.done ? "" : `<label class="small">Montant par clic : <select id="rAmt">${["250", "500", "1000", "2500", "max"].map((x) => `<option value="${x}" ${g.amt === x ? "selected" : ""}>${x === "max" ? "Tout" : fmtE(+x).replace(/,00/, "")}</option>`).join("")}</select></label>`}</div>
+      <div class="table-wrap"><table class="retro-table"><tr><th>Actif</th><th>60 j</th><th class="num">Cours</th><th class="num">Depuis le début</th><th class="num">Tu as</th><th></th></tr>${rows}</table></div>
+      ${R.fx ? "" : `<p class="muted small">À l'époque, 1 dollar valait à peu près 1 euro : le jeu utilise ce taux.</p>`}
+    </div>
+    <div id="rTl"></div>`;
+  box.dataset.flash = "";
+  retroUpdate();
+}
+function retroUpdate() {
+  const g = rg(), R = RETRO, box = $("#retroBody");
+  if (!g || !R || !$("#rDate", box)) return;
+  const last = R.days.length - 1, ref = R.by[R.ref];
+  const v = rValue(g), perf = v / g.start - 1;
+  const refPerf = ref ? ref.c[g.day] / ref.c[0] - 1 : 0;
+  const shown = R.evs.slice(0, g.ev + 1);
+  const flash = g.flash && shown.length ? shown[shown.length - 1] : null;
+  $("#rDate").textContent = rDate(g.day, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  $("#rProg").style.width = (g.day / last) * 100 + "%";
+  $("#rDay").textContent = `Jour ${g.day + 1} sur ${last + 1}`;
+  const fkey = flash ? flash.t + ":" + !!retroTimer : "";
+  if (box.dataset.flash !== fkey) {
+    box.dataset.flash = fkey;
+    $("#rFlash").innerHTML = flash ? `<div class="card flash"><div class="small muted">📰 FLASH INFO · ${new Date(flash.t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</div><div class="flash-t">${flash.ic} ${esc(flash.text)}</div>${g.done ? "" : `<button class="btn primary small" data-rok>Continuer ▶</button>`}</div>` : "";
+  }
+  $("#rKpis").innerHTML = `
+      <div class="kpi main"><div class="l">Ton portefeuille</div><div class="v">${fmtE(v)}</div><div class="${sign(perf)}"><b>${fmtP(perf)}</b> depuis le début</div></div>
+      <div class="kpi"><div class="l">💵 Argent disponible</div><div class="v">${fmtE(g.cash)}</div></div>
+      <div class="kpi"><div class="l">📊 ${esc(ref?.name || "Indice")}</div><div class="v ${sign(refPerf)}">${fmtP(refPerf)}</div><div class="muted small">depuis le début du scénario</div></div>`;
+  for (const a of R.assets) {
+    const tr = $(`tr[data-row="${CSS.escape(a.s)}"]`, box);
+    if (!tr) continue;
+    const px = a.c[g.day], ch0 = px / a.c[0] - 1, chD = g.day ? px / a.c[g.day - 1] - 1 : 0, p = g.pos[a.s];
+    const val = p ? p.qty * rPx(a, g.day) : 0;
+    $(".c-sp", tr).innerHTML = sparkline(a.c.slice(Math.max(0, g.day - 60), g.day + 1).map((y, i) => [i, y]), 80, 28);
+    $(".c-px", tr).innerHTML = `${rNative(a, px)}<div class="small ${sign(chD)}">${fmtP(chD)}</div>`;
+    $(".c-ch0", tr).className = `num c-ch0 ${sign(ch0)}`;
+    $(".c-ch0", tr).innerHTML = `<b>${fmtP(ch0)}</b>`;
+    $(".c-have", tr).innerHTML = p ? `<b>${fmtE(val)}</b><div class="small ${sign(val - p.cost)}">${plus(val - p.cost)}</div>` : `<span class="muted">—</span>`;
+    $("[data-rsell]", tr)?.classList.toggle("soft", !p);
+  }
+  const best = S.retro.best[g.id];
+  $("#rEnd").innerHTML = g.done ? `<div class="card retro-end">
+      <h1>${perf > refPerf ? "🦸 Bravo, tu as battu le marché !" : perf >= 0 ? "👍 Tu finis en positif !" : "📉 Période difficile…"}</h1>
+      <div class="bench-row me"><span>Toi</span><b class="${sign(perf)}">${fmtP(perf)}</b><span>${fmtE(v)}</span></div>
+      <div class="bench-row"><span>${esc(ref?.name || "Indice")}</span><b class="${sign(refPerf)}">${fmtP(refPerf)}</b><span>sans rien faire</span></div>
+      <p>${perf > refPerf ? "Tu as fait mieux que celui qui aurait simplement acheté l'indice au début et attendu. Bien joué !" : "Celui qui aurait acheté l'indice au début et n'aurait plus rien touché a fait mieux que toi. C'est la grande leçon de la bourse : vendre dans la panique ou trop bouger coûte souvent cher."}</p>
+      ${best ? `<p class="muted small">Ton record sur ce scénario : ${fmtP(best.perf)}.</p>` : ""}
+      <div class="reset-row"><button class="btn primary" data-rstart="${g.id}">Rejouer ce scénario</button><button class="btn ghost" data-rback>Choisir une autre période</button></div>
+    </div>` : "";
+  $("#rTl").innerHTML = shown.length ? `<div class="card"><div class="card-head"><h2>📰 Ce qui s'est passé</h2></div>${shown.slice().reverse().map((e) => `<div class="tl"><span class="muted small">${new Date(e.t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}</span><span>${e.ic} ${esc(e.text)}</span></div>`).join("")}</div>` : "";
+  const tf = (t) => new Date(t * 1000).toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }), ht = (t) => new Date(t * 1000).toLocaleDateString("fr-FR");
+  if (ref) lineChart($("#retroRef"), ref.c.slice(0, g.day + 1).map((y, i) => [R.days[i], y]), { base: ref.c[0], fmt: (x) => fmtN(x, 0), hoverTime: ht, timeFmt: tf });
+  lineChart($("#retroMe"), g.vals.map((y, i) => [R.days[i], y]), { base: g.start, fmt: (x) => fmtE(x).replace(/,\d\d/, ""), hoverTime: ht, timeFmt: tf });
+}
+
 // ---------- Navigation & événements ----------
 function go(view) {
   currentView = view;
@@ -1015,6 +1452,7 @@ function go(view) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   if (view === "apprendre") renderLearn();
   if (view === "actus") renderActus();
+  if (view === "retro") renderRetro(); else retroPause();
   renderAll();
   window.scrollTo({ top: 0 });
 }
@@ -1038,20 +1476,51 @@ document.addEventListener("click", (e) => {
   if ((el = c("#filters [data-f]"))) { filter = el.dataset.f; $$("#filters .chip").forEach((b) => b.classList.toggle("active", b === el)); return renderMarket(); }
   if ((el = c("[data-r]"))) { range = el.dataset.r; $$("#ranges button").forEach((b) => b.classList.toggle("active", b === el)); return renderDetail(false); }
   if ((el = c("[data-side]"))) {
-    if (el.dataset.side === "sell" && !S.positions[openSym]) return toast(`Tu ne possèdes pas encore ${BY[openSym]?.name || "cet actif"} : achète-en d'abord pour pouvoir le vendre.`, "err");
+    if (el.dataset.side === "sell" && !S.positions[openSym]) return toast(`Tu ne possèdes pas encore ${BY[openSym]?.name || "cet actif"} : achète-en d'abord pour pouvoir le vendre. Pour parier sur une baisse, utilise « À découvert ».`, "err");
+    if (el.dataset.side === "short" && BY[openSym]?.type === "crypto") return toast("La vente à découvert n'est pas possible sur les cryptos dans le jeu.", "err");
     tr.side = el.dataset.side; return renderTrade();
   }
   if ((el = c("[data-type]"))) { tr.type = el.dataset.type; return renderTrade(); }
   if ((el = c("[data-mode]"))) { tr.mode = el.dataset.mode; return renderTrade(); }
   if ((el = c("[data-q]"))) {
-    const f = +el.dataset.q, a = BY[openSym], p = S.positions[openSym];
+    const f = +el.dataset.q, a = BY[openSym];
+    const p = tr.side === "cover" ? S.shorts[openSym] : S.positions[openSym];
     const ref = toEUR(parseFloat($("#limitPx")?.value) || a.price, a.currency);
     if (tr.side === "buy") $("#amt").value = tr.mode === "eur" ? Math.floor(S.cash * f * 100) / 100 : Math.floor(((S.cash * f - feeFor(S.cash * f)) / ref) * 1e4) / 1e4;
+    else if (tr.side === "short") { const room = shortRoom() * f; $("#amt").value = tr.mode === "eur" ? Math.floor(room * 100) / 100 : Math.floor((room / ref) * 1e4) / 1e4; }
     else if (p) $("#amt").value = tr.mode === "eur" ? Math.floor(p.qty * ref * f * 100) / 100 : Math.floor(p.qty * f * 1e4) / 1e4;
-    if (tr.side === "sell" && f === 1 && p) { tr.mode = "qty"; renderTrade(); $("#amt").value = p.qty; }
+    if ((tr.side === "sell" || tr.side === "cover") && f === 1 && p) { tr.mode = "qty"; renderTrade(); $("#amt").value = p.qty; }
     return updateSummary();
   }
   if (t.id === "go") return submitOrder();
+  if ((el = c("[data-rstart]"))) return retroStart(el.dataset.rstart);
+  if (c("[data-rplay]")) { if (retroTimer) retroPause(); else { if (rg()) rg().flash = false; retroPlay(); } return renderRetro(); }
+  if ((el = c("[data-rspeed]"))) { retroSpeed = +el.dataset.rspeed; if (retroTimer) retroPlay(); return renderRetro(); }
+  if ((el = c("[data-rnext]"))) { if (rg()) rg().flash = false; return retroStep(+el.dataset.rnext, false); }
+  if (c("[data-rok]")) { rg().flash = false; save(); if (!retroTimer) retroPlay(); return renderRetro(); }
+  if ((el = c("[data-rbuy]"))) return retroTrade(el.dataset.rbuy, "buy");
+  if ((el = c("[data-rsell]"))) return retroTrade(el.dataset.rsell, "sell");
+  if (c("[data-rquit]")) { if (confirm("Abandonner ce scénario ? Ta progression sera perdue.")) { retroPause(); S.retro.game = null; save(); renderRetro(); } return; }
+  if (c("[data-rback]")) { retroPause(); S.retro.game = null; save(); return renderRetro(); }
+  if (t.id === "addAlert") {
+    const a = BY[openSym], px = parseFloat(($("#alertPx").value || "").replace(",", "."));
+    if (!(px > 0)) return toast("Indique un prix valide.", "err");
+    if (Math.abs(px - a.price) / a.price < 0.001) return toast("Choisis un prix différent du prix actuel.", "err");
+    S.priceAlerts.push({ id: uid(), sym: a.symbol, dir: px > a.price ? "above" : "below", px, created: Date.now() });
+    save(); toast(`🔔 Alerte créée : tu seras prévenu si ${a.name} passe ${px > a.price ? "au-dessus" : "en dessous"} de ${priceStr(a, px)}.`, "ok");
+    return renderTrade();
+  }
+  if ((el = c("[data-delalert]"))) { S.priceAlerts = S.priceAlerts.filter((x) => x.id !== el.dataset.delalert); save(); return openSym && $("#trade") && !$("#assetModal").hidden ? renderTrade() : renderOrders(); }
+  if (t.closest("#bellChip")) return go("ordres"); // les alertes sont en haut de l'onglet Ordres
+  if (t.id === "notifBtn") {
+    if (!("Notification" in window)) return toast("Ton navigateur ne permet pas les notifications. Sur iPhone, ajoute d'abord BourseLab à l'écran d'accueil.", "err");
+    Notification.requestPermission().then((r) => {
+      S.alertCfg.notif = r === "granted"; save(); renderOrders();
+      toast(r === "granted" ? "✅ Notifications activées !" : "Notifications refusées. Tu peux les autoriser dans les réglages du navigateur.", r === "granted" ? "ok" : "err");
+    });
+    return;
+  }
+  if (t.id === "notifOff") { S.alertCfg.notif = false; save(); return renderOrders(); }
   if (t.id === "closeWelcome") { S.welcomeClosed = true; save(); return renderMarket(); }
   if ((el = c("[data-cancel]"))) { S.orders = S.orders.filter((o) => o.id !== el.dataset.cancel); save(); toast("Ordre annulé."); return renderOrders(); }
   if ((el = c("#learnTabs [data-l]"))) { learnTab = el.dataset.l; lessonIdx = null; return renderLearn(); }
@@ -1122,7 +1591,7 @@ document.addEventListener("click", (e) => {
   if (t.id === "resetBtn") {
     const amt = +$("#resetAmount").value;
     if (confirm(`Tout effacer et recommencer avec ${fmtE(amt)} ? (tes leçons et ton quiz sont conservés)`)) {
-      const keep = { lessons: S.lessons, quizBest: S.quizBest, favs: S.favs, settings: S.settings, welcomeClosed: true };
+      const keep = { lessons: S.lessons, quizBest: S.quizBest, favs: S.favs, settings: S.settings, welcomeClosed: true, alertCfg: S.alertCfg, retro: S.retro };
       S = Object.assign(newState(amt), keep);
       S.refs = {}; for (const r of ["^FCHI", "^GSPC"]) if (BY[r]) S.refs[r] = BY[r].price;
       snapshot(); save(); toast("Nouvelle partie lancée !", "ok"); renderAll();
@@ -1136,11 +1605,22 @@ document.addEventListener("input", (e) => {
 });
 $("#sort").addEventListener("change", (e) => { sortBy = e.target.value; renderMarket(); });
 $("#setFees").addEventListener("change", (e) => { S.settings.fees = e.target.checked; save(); });
+document.addEventListener("change", (e) => {
+  const id = e.target.id;
+  if (id === "rAmt") { if (rg()) { rg().amt = e.target.value; save(); } return; }
+  if (id === "alertOn") S.alertCfg.on = e.target.checked;
+  else if (id === "alertFavs") S.alertCfg.favs = e.target.checked;
+  else if (id === "alertPct") S.alertCfg.pct = +e.target.value;
+  else return;
+  save(); if (D) checkAlerts();
+});
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeAsset(); $("#accountModal").hidden = true; } });
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderAll, 200); });
 
 $("#tip").innerHTML = "💡 <b>Conseil :</b> " + C.tips[Math.floor(Math.random() * C.tips.length)];
 renderAccountChip();
+renderBell();
+loadRetroList();
 renderAll();
 loadData(true).then(() => { if (SB && cloudUser) cloudPushSoon(); });
 cloudInit();

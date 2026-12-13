@@ -334,3 +334,43 @@ CONTENT.lessons.splice(4, 0, {
 CONTENT.quiz.push({ q: "Une entreprise annonce +20 % de bénéfices, mais les investisseurs attendaient +30 %. Que fait probablement son cours ?", a: ["Il monte fortement", "Il baisse", "Il ne bouge pas", "La bourse ferme"], c: 1, e: "Le marché réagit à la surprise : c'est moins bien que prévu, donc le cours baisse souvent." });
 CONTENT.glossary["Banque centrale"] = "Institution qui gère la monnaie d'un pays ou d'une zone et fixe les taux d'intérêt : la BCE pour l'euro, la Fed pour le dollar.";
 CONTENT.glossary["Publication de résultats"] = "Moment où une entreprise dévoile ses ventes et bénéfices, en général tous les trimestres. Le cours bouge souvent beaucoup ce jour-là.";
+
+// ---- Ordres avancés, vente à découvert, dividendes, mode rétro (déc. 2026) ----
+CONTENT.lessons.splice(CONTENT.lessons.findIndex((l) => l.id === "ordres") + 1, 0, {
+  id: "decouvert", icon: "📉", title: "Parier à la baisse et protéger ses gains",
+  body: `
+<p>En bourse, on peut aussi gagner quand un prix <b>baisse</b>. C'est la <span class="term" data-term="Vente à découvert">vente à découvert</span> :</p>
+<ol>
+<li>Tu <b>empruntes</b> des actions (le courtier te les prête) et tu les vends tout de suite, par exemple à 100 €.</li>
+<li>Plus tard, tu dois les <b>racheter</b> pour les rendre.</li>
+<li>Si le prix est tombé à 80 €, tu rachètes moins cher : tu gagnes 20 € par action. S'il est monté à 130 €, tu perds 30 €.</li>
+</ol>
+<p>⚠️ <b>C'est risqué</b> : ton gain est limité (un prix ne descend pas sous 0), mais ta perte ne l'est pas (un prix peut doubler, tripler…). C'est pourquoi le courtier rachète d'office si ça tourne trop mal : c'est l'<span class="term" data-term="Appel de marge">appel de marge</span>. Et si l'entreprise verse un dividende pendant ce temps, c'est <b>toi</b> qui le paies au prêteur.</p>
+<p>Dans le jeu : bouton <b>« 📉 À découvert »</b> dans la fiche d'une action, puis <b>« Racheter »</b> pour clôturer. Au total, tu peux parier à la baisse jusqu'à la valeur de ton portefeuille, et le rachat est forcé si le prix monte de 50 %.</p>
+<p><b>Le stop suiveur</b> (« trailing stop ») est un stop-loss malin : tu choisis un écart, par exemple 5 %. Si l'action monte de 100 € à 120 €, ton seuil de vente monte avec elle, de 95 € à 114 €. Si ensuite elle redescend à 114 €, tu vends automatiquement et tu gardes l'essentiel de ton gain.</p>`,
+  key: "Vente à découvert = gagner à la baisse, mais perte potentiellement illimitée. Stop suiveur = protéger ses gains sans limiter la hausse.",
+});
+CONTENT.lessons.splice(CONTENT.lessons.findIndex((l) => l.id === "longterme") + 1, 0, {
+  id: "dividendes", icon: "💶", title: "Les dividendes : être payé pour attendre",
+  body: `
+<p>Quand une entreprise fait des bénéfices, elle peut en reverser une partie à ses actionnaires : c'est le <span class="term" data-term="Dividende">dividende</span>. Par exemple, TotalEnergies verse environ 3 € par action et par an, en plusieurs fois.</p>
+<p>Pour le toucher, il faut posséder l'action <b>la veille</b> de la <span class="term" data-term="Date de détachement">date de détachement</span>. Ce jour-là, le prix de l'action baisse à peu près du montant du dividende : l'argent sort de l'entreprise pour aller dans ta poche. Acheter juste avant pour revendre juste après ne rapporte donc rien !</p>
+<p>Le <span class="term" data-term="Rendement du dividende">rendement</span> compare le dividende au prix : 3 € pour une action à 60 € = 5 % par an. Les entreprises solides (énergie, banques, assurances…) versent souvent beaucoup ; les jeunes entreprises de la tech, rarement, car elles réinvestissent tout pour grandir.</p>
+<p>Sur le long terme, <b>réinvestir ses dividendes</b> fait une énorme différence grâce aux intérêts composés : une bonne partie de la performance de la bourse vient d'eux.</p>
+<p>Dans le jeu, les vrais dividendes sont versés automatiquement sur ton argent disponible le jour du détachement (dans la vraie vie, l'argent arrive quelques jours plus tard).</p>`,
+  key: "Un dividende = une part des bénéfices versée aux actionnaires. Il faut détenir l'action la veille du détachement.",
+});
+Object.assign(CONTENT.glossary, {
+  "Vente à découvert": "Vendre des actions empruntées en espérant les racheter moins cher plus tard. On gagne si le prix baisse, on perd s'il monte, et la perte n'a pas de limite.",
+  "Appel de marge": "Quand un pari (comme une vente à découvert) perd trop, le courtier demande de remettre de l'argent ou ferme la position d'office. Dans le jeu : rachat forcé si le prix monte de 50 %.",
+  "Stop suiveur": "Stop-loss qui monte automatiquement avec le prix. Il vend si le prix recule d'un certain pourcentage depuis son plus haut.",
+  "Date de détachement": "Le jour où le dividende est « détaché » de l'action : il faut posséder l'action la veille pour le toucher. Ce jour-là, le prix baisse d'autant.",
+  "Rendement du dividende": "Dividendes versés sur un an divisés par le prix de l'action. Ex : 3 € de dividende pour une action à 60 € = 5 %.",
+  "Krach": "Chute très forte et très rapide de la bourse, souvent due à la panique (1929, 1987, 2008, mars 2020…).",
+  "Bulle": "Quand les prix montent bien au-delà de ce que valent vraiment les entreprises, portés par l'euphorie. Elle finit souvent par éclater.",
+});
+CONTENT.quiz.push(
+  { q: "Tu vends à découvert une action à 50 €. Elle monte à 60 € et tu la rachètes. Combien as-tu gagné ou perdu ?", a: ["+10 € par action", "−10 € par action", "0 €", "+60 € par action"], c: 1, e: "À découvert, tu gagnes quand le prix baisse. Ici il a monté de 10 € : tu rachètes plus cher que tu as vendu, donc tu perds 10 € par action." },
+  { q: "Pour toucher un dividende, que faut-il ?", a: ["Acheter l'action le jour du versement", "Posséder l'action la veille du détachement", "Avoir l'action depuis au moins un an", "Le demander à l'entreprise"], c: 1, e: "Il suffit de posséder l'action la veille de la date de détachement. Mais attention : le prix baisse d'autant ce jour-là." },
+  { q: "En mars 2020, le CAC 40 a perdu près de 40 % en un mois. Où était-il un an plus tard ?", a: ["Encore plus bas", "Revenu à peu près à son niveau d'avant la crise", "À zéro", "Il avait doublé"], c: 1, e: "Après le krach du Covid, la bourse a rebondi très vite. Ceux qui ont vendu dans la panique au plus bas ont raté la remontée. Essaie le mode ⏳ Rétro pour le vivre !" },
+);

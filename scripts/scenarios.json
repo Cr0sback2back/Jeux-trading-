@@ -1,0 +1,95 @@
+[
+  {
+    "id": "covid2020", "ic": "🦠", "title": "Le krach du Covid", "start": "2020-01-15", "end": "2020-09-30", "ref": "^FCHI",
+    "pitch": "Janvier 2020 : tout va bien, les bourses sont au plus haut. Mais un nouveau virus apparaît en Chine… Sauras-tu traverser le krach le plus rapide de l'histoire, et profiter du rebond ?",
+    "level": "Moyen",
+    "assets": [["^FCHI", "CAC 40"], ["^GSPC", "S&P 500"], ["^IXIC", "NASDAQ"], ["MC.PA", "LVMH"], ["TTE.PA", "TotalEnergies"], ["AIR.PA", "Airbus"], ["BNP.PA", "BNP Paribas"], ["AC.PA", "Accor (hôtels)"], ["SAN.PA", "Sanofi"], ["CA.PA", "Carrefour"], ["AAPL", "Apple"], ["AMZN", "Amazon"], ["ZM", "Zoom"], ["NFLX", "Netflix"], ["TSLA", "Tesla"], ["MRNA", "Moderna"], ["CCL", "Carnival (croisières)"], ["DAL", "Delta Air Lines"], ["XOM", "ExxonMobil"], ["BTC-EUR", "Bitcoin"]],
+    "events": [
+      ["2020-01-23", "🇨🇳", "La Chine met en quarantaine la ville de Wuhan, où un nouveau coronavirus est apparu. Les marchés s'inquiètent un peu, sans paniquer."],
+      ["2020-02-24", "🇮🇹", "Le virus se répand en Italie. Les bourses européennes chutent d'environ 4 % en une journée : les investisseurs comprennent que l'épidémie arrive en Europe."],
+      ["2020-03-09", "🛢️", "« Lundi noir » : en plus du virus, l'Arabie saoudite et la Russie se lancent dans une guerre des prix du pétrole. Le CAC 40 perd plus de 8 %."],
+      ["2020-03-11", "🌍", "L'Organisation mondiale de la santé déclare que le Covid-19 est une pandémie."],
+      ["2020-03-12", "💥", "Pire journée de l'histoire du CAC 40 : −12 % en une séance ! La BCE déçoit les marchés, et les États-Unis ferment leurs frontières aux Européens."],
+      ["2020-03-16", "🏠", "Le président annonce le confinement de la France à partir du lendemain. Les avions restent au sol, les magasins ferment."],
+      ["2020-03-18", "🏦", "La BCE lance un plan d'urgence de 750 milliards d'euros pour soutenir l'économie."],
+      ["2020-03-23", "🇺🇸", "La Fed (la banque centrale américaine) promet d'acheter des obligations « sans limite ». C'est le point bas de Wall Street : le rebond commence."],
+      ["2020-04-20", "🛢️", "Incroyable : le prix du pétrole américain devient négatif ! Les vendeurs paient pour se débarrasser de leurs barils, faute de place pour les stocker."],
+      ["2020-05-11", "🔓", "Fin du premier confinement en France. Les entreprises rouvrent petit à petit."],
+      ["2020-07-21", "🇪🇺", "Les pays européens s'accordent sur un plan de relance commun de 750 milliards d'euros."],
+      ["2020-08-18", "🏁", "Le S&P 500 retrouve son record d'avant la crise, cinq mois seulement après le krach. Les valeurs tech, gagnantes du télétravail, sont au plus haut."]
+    ]
+  },
+  {
+    "id": "crise2008", "ic": "🏦", "title": "La crise financière de 2008", "start": "2008-08-01", "end": "2009-06-30", "ref": "^FCHI",
+    "pitch": "Été 2008 : les banques américaines ont prêté à des gens qui ne peuvent pas rembourser leur maison. Le système financier mondial est au bord du gouffre. Vas-tu sauver ton portefeuille ?",
+    "level": "Difficile",
+    "assets": [["^FCHI", "CAC 40"], ["^GSPC", "S&P 500"], ["^DJI", "Dow Jones"], ["BNP.PA", "BNP Paribas"], ["GLE.PA", "Société Générale"], ["ACA.PA", "Crédit Agricole"], ["MC.PA", "LVMH"], ["TTE.PA", "TotalEnergies"], ["AIR.PA", "Airbus"], ["RNO.PA", "Renault"], ["AAPL", "Apple"], ["MSFT", "Microsoft"], ["JPM", "JPMorgan"], ["BAC", "Bank of America"], ["C", "Citigroup"], ["GS", "Goldman Sachs"], ["AIG", "AIG (assurance)"], ["F", "Ford"], ["WMT", "Walmart"], ["MCD", "McDonald's"]],
+    "events": [
+      ["2008-09-07", "🏠", "Les États-Unis nationalisent Fannie Mae et Freddie Mac, deux géants du crédit immobilier en faillite."],
+      ["2008-09-15", "💥", "La banque Lehman Brothers fait faillite : c'est la plus grosse faillite de l'histoire. La panique gagne toutes les bourses du monde."],
+      ["2008-09-16", "🆘", "L'État américain sauve en urgence l'assureur AIG avec 85 milliards de dollars."],
+      ["2008-09-29", "🏛️", "Le Congrès américain rejette le plan de sauvetage des banques. Le Dow Jones perd 778 points, sa pire chute en points de l'époque."],
+      ["2008-10-03", "✅", "Le plan de sauvetage de 700 milliards de dollars (TARP) est finalement voté."],
+      ["2008-10-06", "📉", "Début de la « semaine noire » : le CAC 40 va perdre plus de 20 % en cinq séances."],
+      ["2008-10-13", "🚀", "Les pays européens annoncent des plans géants pour garantir leurs banques. Le CAC 40 bondit de 11 % : sa plus forte hausse en une journée !"],
+      ["2008-11-04", "🗳️", "Barack Obama est élu président des États-Unis."],
+      ["2008-12-16", "🏦", "La Fed baisse son taux d'intérêt presque à zéro, du jamais vu."],
+      ["2009-03-09", "🧱", "Point bas : le S&P 500 a perdu plus de la moitié de sa valeur depuis 2007. Personne ne le sait encore, mais un long rebond commence."],
+      ["2009-03-18", "💵", "La Fed annonce qu'elle va acheter massivement des obligations pour relancer l'économie (« planche à billets »)."]
+    ]
+  },
+  {
+    "id": "bulle2000", "ic": "💻", "title": "La bulle Internet", "start": "1999-11-01", "end": "2001-12-31", "ref": "^IXIC",
+    "pitch": "Fin 1999 : tout le monde veut des actions Internet, et elles doublent en quelques mois. Le NASDAQ s'envole… jusqu'à quand ? Sauras-tu sortir avant que la bulle n'éclate ?",
+    "level": "Difficile",
+    "assets": [["^IXIC", "NASDAQ"], ["^FCHI", "CAC 40"], ["^GSPC", "S&P 500"], ["ORA.PA", "France Télécom (Orange)"], ["CAP.PA", "Cap Gemini"], ["MC.PA", "LVMH"], ["TTE.PA", "TotalFina"], ["AAPL", "Apple"], ["MSFT", "Microsoft"], ["AMZN", "Amazon"], ["CSCO", "Cisco"], ["INTC", "Intel"], ["ORCL", "Oracle"], ["QCOM", "Qualcomm"], ["EBAY", "eBay"], ["KO", "Coca-Cola"], ["WMT", "Walmart"], ["JNJ", "Johnson & Johnson"]],
+    "events": [
+      ["2000-01-10", "🤝", "AOL, star d'Internet, annonce le rachat du géant des médias Time Warner. Signe de l'euphorie : une jeune société web achète un empire centenaire."],
+      ["2000-03-10", "🎈", "Le NASDAQ atteint son record à plus de 5 000 points : il a doublé en un an ! Beaucoup d'entreprises Internet n'ont pourtant jamais gagné d'argent."],
+      ["2000-04-14", "💥", "Le NASDAQ s'effondre de près de 10 % en une journée. Les investisseurs commencent à douter des valeurs Internet."],
+      ["2000-09-04", "🇫🇷", "Le CAC 40 atteint son record historique, à plus de 6 900 points. Il mettra 15 ans à le dépasser !"],
+      ["2001-01-03", "🏦", "Surprise : la Fed baisse ses taux pour soutenir l'économie qui ralentit. Le NASDAQ bondit de 14 % en un jour."],
+      ["2001-09-11", "🗽", "Attentats du 11 septembre à New York. Wall Street reste fermée pendant quatre jours."],
+      ["2001-09-17", "📉", "Réouverture de Wall Street : le Dow Jones perd plus de 7 %."],
+      ["2001-12-02", "⚖️", "Le géant de l'énergie Enron fait faillite après avoir truqué ses comptes. Un énorme scandale financier."]
+    ]
+  },
+  {
+    "id": "inflation2022", "ic": "🔥", "title": "2022 : guerre et inflation", "start": "2022-01-03", "end": "2022-12-30", "ref": "^FCHI",
+    "pitch": "Les prix flambent, la guerre éclate en Ukraine et les banques centrales montent leurs taux à toute vitesse. Une année où presque tout baisse… sauf quelques secteurs. Lesquels ?",
+    "level": "Moyen",
+    "assets": [["^FCHI", "CAC 40"], ["^GSPC", "S&P 500"], ["^IXIC", "NASDAQ"], ["TTE.PA", "TotalEnergies"], ["ENGI.PA", "Engie"], ["MC.PA", "LVMH"], ["BNP.PA", "BNP Paribas"], ["RNO.PA", "Renault"], ["HO.PA", "Thales (défense)"], ["AAPL", "Apple"], ["AMZN", "Amazon"], ["META", "Meta (Facebook)"], ["NVDA", "Nvidia"], ["TSLA", "Tesla"], ["NFLX", "Netflix"], ["XOM", "ExxonMobil"], ["LMT", "Lockheed Martin (défense)"], ["BTC-EUR", "Bitcoin"], ["ETH-EUR", "Ethereum"]],
+    "events": [
+      ["2022-01-05", "🏦", "La Fed laisse entendre qu'elle va remonter ses taux plus vite que prévu. Les valeurs technologiques commencent à chuter."],
+      ["2022-02-24", "⚔️", "La Russie envahit l'Ukraine. Les bourses chutent, le prix du gaz et du pétrole s'envole."],
+      ["2022-03-07", "🛢️", "Le baril de pétrole frôle les 140 dollars, un sommet depuis 2008."],
+      ["2022-03-16", "📈", "La Fed relève ses taux pour la première fois depuis 2018, pour lutter contre l'inflation."],
+      ["2022-05-09", "🪙", "Effondrement de la crypto-monnaie Terra (Luna) : des milliards partent en fumée et tout le marché crypto plonge."],
+      ["2022-06-13", "🐻", "Le S&P 500 entre en « marché baissier » : il a perdu plus de 20 % depuis son record."],
+      ["2022-06-15", "🏦", "La Fed monte ses taux de 0,75 point d'un coup, du jamais vu depuis 1994."],
+      ["2022-07-21", "🇪🇺", "La BCE remonte ses taux pour la première fois depuis 11 ans."],
+      ["2022-10-27", "📉", "Meta (Facebook) perd près de 25 % en un jour : ses dépenses dans le métavers inquiètent."],
+      ["2022-11-10", "🛒", "L'inflation américaine ralentit plus que prévu. Soulagement : le NASDAQ bondit de plus de 7 %."],
+      ["2022-11-11", "💸", "FTX, l'une des plus grandes plateformes crypto, fait faillite. Le bitcoin chute encore."],
+      ["2022-11-30", "🤖", "Lancement de ChatGPT. Personne ne le sait encore, mais l'IA va devenir le grand thème de la bourse."]
+    ]
+  },
+  {
+    "id": "ia2023", "ic": "🤖", "title": "La ruée vers l'IA", "start": "2023-01-02", "end": "2024-06-28", "ref": "^GSPC",
+    "pitch": "Début 2023 : ChatGPT fascine le monde entier. Quelles entreprises vont profiter de la révolution de l'intelligence artificielle ? Un scénario où le bon choix peut tout changer.",
+    "level": "Facile",
+    "assets": [["^GSPC", "S&P 500"], ["^NDX", "NASDAQ 100"], ["^FCHI", "CAC 40"], ["NVDA", "Nvidia"], ["MSFT", "Microsoft"], ["GOOGL", "Alphabet (Google)"], ["META", "Meta (Facebook)"], ["AMD", "AMD"], ["AAPL", "Apple"], ["TSLA", "Tesla"], ["INTC", "Intel"], ["SAP.DE", "SAP"], ["CAP.PA", "Capgemini"], ["STMPA.PA", "STMicroelectronics"], ["MC.PA", "LVMH"], ["BNP.PA", "BNP Paribas"], ["BTC-EUR", "Bitcoin"]],
+    "events": [
+      ["2023-01-23", "🤝", "Microsoft annonce un investissement de plusieurs milliards de dollars dans OpenAI, la société qui a créé ChatGPT."],
+      ["2023-03-10", "🏦", "Faillite de la Silicon Valley Bank, une grande banque américaine des start-up. Peur d'une nouvelle crise bancaire."],
+      ["2023-03-19", "🇨🇭", "UBS rachète en urgence sa rivale Credit Suisse, au bord de la faillite."],
+      ["2023-05-25", "🚀", "Nvidia annonce des ventes record grâce aux puces pour l'IA : l'action bondit de 24 % en une journée !"],
+      ["2023-07-26", "🏦", "La Fed monte ses taux une dernière fois, au plus haut depuis 22 ans."],
+      ["2023-12-13", "🎉", "La Fed laisse entendre qu'elle baissera ses taux en 2024. Les bourses s'envolent."],
+      ["2024-02-22", "💹", "Nouveaux résultats record de Nvidia : +16 % en une séance."],
+      ["2024-06-06", "🇪🇺", "La BCE baisse ses taux pour la première fois depuis 2019."],
+      ["2024-06-10", "🗳️", "Dissolution de l'Assemblée nationale en France. Le CAC 40 recule de plus de 6 % dans la semaine, les banques françaises chutent."],
+      ["2024-06-18", "👑", "Nvidia devient brièvement l'entreprise la plus chère du monde, devant Microsoft et Apple."]
+    ]
+  }
+]
