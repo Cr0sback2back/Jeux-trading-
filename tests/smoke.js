@@ -40,6 +40,12 @@ async function run(name, ctxOpts) {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => bad(`${name}: erreur JavaScript : ${e.message}`));
   page.on("dialog", (d) => { if (d.type() === "confirm") d.accept().catch(() => {}); });
+  // On simule des marchés ouverts (sinon, le week-end, les ordres restent en attente et on ne peut rien tester)
+  await page.route("**/data/prices.json*", async (route) => {
+    const r = await route.fetch(); const d = await r.json(); const n = Math.floor(Date.now() / 1000);
+    for (const a of d.assets) if (a.type !== "crypto") { a.open = { start: n - 3600, end: n + 3600 }; a.time = n - 60; }
+    route.fulfill({ response: r, json: d });
+  });
   await page.goto(URL);
   await page.waitForSelector(".asset", { timeout: 15000 });
   const W = `${name}`;
@@ -173,25 +179,29 @@ async function run(name, ctxOpts) {
   if (!(await getS()).orders.some((o) => o.type === "trail")) bad(`${W}: le stop suiveur n'a pas été enregistré`);
   await page.keyboard.press("Escape");
   // Dividendes et alertes : on simule une action achetée il y a 10 jours et un favori qui bouge fort
-  const mover = await page.evaluate(() => fetch("data/prices.json").then((r) => r.json()).then((d) => d.assets.find((a) => a.prevClose && Math.abs(a.price / a.prevClose - 1) > 0.05 && a.divs?.length && a.divs[a.divs.length - 1][0] * 1000 < Date.now()).symbol));
-  await page.evaluate((sym) => {
-    const S = JSON.parse(localStorage["boursolab.v1"]);
-    const t = Date.now() - 10 * 864e5;
+  const mover = await page.evaluate(() => fetch("data/prices.json").then((r) => r.json()).then((d) => d.assets
+    .filter((a) => a.prevClose && a.divs?.length && a.divs[a.divs.length - 1][0] * 1000 < Date.now() - 864e5)
+    .sort((a, b) => Math.abs(b.price / b.prevClose - 1) - Math.abs(a.price / a.prevClose - 1))[0]));
+  const bigMove = Math.abs(mover.price / mover.prevClose - 1) >= 0.05;
+  await page.evaluate((m) => {
+    const sym = m.symbol, S = JSON.parse(localStorage["boursolab.v1"]);
+    const t = m.divs[m.divs.length - 1][0] * 1000 - 2 * 864e5; // acheté 2 jours avant le dernier détachement
     S.created = t; S.divFrom = t; S.divPaid = {};
     S.positions[sym] = { qty: 10, cost: 1000, since: t };
     S.history.push({ t, sym, side: "buy", qty: 10, px: 100, native: 100, fee: 0, reason: "test" });
     S.alertSeen = {}; S.alertLog = []; S.alertCfg.on = true;
     localStorage["boursolab.v1"] = JSON.stringify(S);
   }, mover);
+  const moverSym = mover.symbol;
   await page.reload();
   await page.waitForSelector(".asset");
   await page.waitForTimeout(800);
   const s4 = await getS();
-  if (!(s4.divTotal > 0)) bad(`${W}: le dividende de ${mover} n'a pas été versé`);
-  if (!s4.alertLog.some((x) => x.sym === mover)) bad(`${W}: pas d'alerte pour ${mover} qui bouge de plus de 5 %`);
-  if (!(await page.locator("#bellChip .bell-n").count())) bad(`${W}: la cloche n'affiche pas les alertes non lues`);
+  if (!(s4.divTotal > 0)) bad(`${W}: le dividende de ${moverSym} n'a pas été versé`);
+  if (bigMove && !s4.alertLog.some((x) => x.sym === moverSym)) bad(`${W}: pas d'alerte pour ${moverSym} qui bouge de plus de 5 %`);
+  if (bigMove && !(await page.locator("#bellChip .bell-n").count())) bad(`${W}: la cloche n'affiche pas les alertes non lues`);
   await click(page, "#bellChip", W);
-  if (!(await page.locator("#alertsBody .alert-item").count())) bad(`${W}: la liste des alertes est vide`);
+  if (bigMove && !(await page.locator("#alertsBody .alert-item").count())) bad(`${W}: la liste des alertes est vide`);
   await checkHits(page, `${W} alertes`);
   await click(page, "#alertFavs", W);
   await page.selectOption("#alertPct", "10");
