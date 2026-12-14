@@ -68,22 +68,34 @@ def retry(fn, what, tries=3):
     raise RuntimeError(f"échec : {what}")
 
 
-def bulk(symbols, **kw):
-    """Télécharge plusieurs actions d'un coup. Renvoie {symbole: Series des clôtures}."""
+def bulk(symbols, actions=False, **kw):
+    """Télécharge plusieurs actions d'un coup. Renvoie {symbole: tableau (Close, et Dividends si actions=True)}."""
     res = {}
     for i in range(0, len(symbols), 40):
         chunk = symbols[i:i + 40]
-        df = retry(lambda: yf.download(chunk, group_by="ticker", auto_adjust=False, actions=False,
+        df = retry(lambda: yf.download(chunk, group_by="ticker", auto_adjust=False, actions=actions,
                                        progress=False, threads=4, **kw), f"lot {chunk[0]}…")
         for s in chunk:
             try:
-                col = df[s]["Close"] if isinstance(df.columns, pd.MultiIndex) else df["Close"]
-                if col.dropna().size:
-                    res[s] = col
+                sub = df[s] if isinstance(df.columns, pd.MultiIndex) else df
+                if sub["Close"].dropna().size:
+                    res[s] = sub
             except KeyError:
                 pass
         time.sleep(1)
     return res
+
+
+def dividend_points(sub, tz):
+    """Dividendes versés (date de détachement, montant par action)."""
+    if "Dividends" not in sub:
+        return []
+    out = []
+    for t, v in sub["Dividends"].items():
+        if ok(v) and float(v) > 0:
+            d = t.tz_convert(tz).date() if getattr(t, "tzinfo", None) else t.date()
+            out.append([noon(d), round(float(v), 4)])
+    return out
 
 
 def load_previous_daily():
@@ -108,8 +120,10 @@ def main():
             print("FX", cur, e, file=sys.stderr)
 
     prev = load_previous_daily()
-    fresh_daily = not prev or NOW - prev.get("updated", 0) > DAILY_MAX_AGE
+    # (on retélécharge aussi si l'ancien fichier n'avait pas encore les dividendes)
+    fresh_daily = not prev or "divs" not in prev or NOW - prev.get("updated", 0) > DAILY_MAX_AGE
     daily_store = {} if fresh_daily else prev["series"]
+    div_store = {} if fresh_daily else prev["divs"]
 
     singles = [a for a in CATALOG if a["type"] != "stock"]
     stocks = [a for a in CATALOG if a["type"] == "stock"]
@@ -144,12 +158,13 @@ def main():
 
     # 2) Actions : téléchargées par lots
     syms = [a["s"] for a in stocks]
-    intra_all = bulk(syms, period="5d", interval="15m")
+    intra_all = {s: sub["Close"] for s, sub in bulk(syms, period="5d", interval="15m").items()}
     need_daily = [s for s in syms if fresh_daily or s not in daily_store]
     if need_daily:
-        for s, col in bulk(need_daily, period="1y", interval="1d").items():
-            tz = "Europe/Paris" if s.endswith((".PA", ".AS")) else "America/New_York"
-            daily_store[s] = daily_points(col, ZoneInfo(tz))
+        for s, sub in bulk(need_daily, actions=True, period="1y", interval="1d").items():
+            tz = ZoneInfo("Europe/Paris" if s.endswith((".PA", ".AS")) else "America/New_York")
+            daily_store[s] = daily_points(sub["Close"], tz)
+            div_store[s] = dividend_points(sub, tz)
     ref_fr, ref_us = quotes.get("^FCHI"), quotes.get("^GSPC")
     for a in stocks:
         s = a["s"]
@@ -191,7 +206,8 @@ def main():
             spark.append(session[-1])
         assets.append({"symbol": a["s"], "name": a["name"], "type": a["type"], "region": a["region"], "idx": a["idx"],
                        "desc": a["desc"], "currency": q["currency"], "price": price, "prevClose": prev_close,
-                       "time": q["time"], "open": q["open"], "spark": spark, "file": safe(a["s"])})
+                       "time": q["time"], "open": q["open"], "spark": spark, "file": safe(a["s"]),
+                       "divs": div_store.get(a["s"], [])[-6:]})
         with open(os.path.join(OUT, "history", safe(a["s"]) + ".json"), "w") as f:
             json.dump({"intraday": intra, "daily": daily[-260:]}, f, separators=(",", ":"))
 
@@ -200,7 +216,8 @@ def main():
     with open(os.path.join(OUT, "prices.json"), "w") as f:
         json.dump({"updated": NOW, "source": "Yahoo Finance", "fx": fx, "failed": failed, "assets": assets}, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(OUT, "daily.json"), "w") as f:
-        json.dump({"updated": NOW if fresh_daily else prev["updated"], "series": {k: v[-260:] for k, v in daily_store.items()}}, f, separators=(",", ":"))
+        json.dump({"updated": NOW if fresh_daily else prev["updated"], "series": {k: v[-260:] for k, v in daily_store.items()},
+                   "divs": div_store}, f, separators=(",", ":"))
     print(f"Écrit : {len(assets)} actifs, {len(failed)} échecs {failed}, historique {'retéléchargé' if fresh_daily else 'réutilisé'}")
 
 

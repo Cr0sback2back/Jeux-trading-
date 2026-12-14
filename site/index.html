@@ -24,10 +24,11 @@
     <button data-view="portefeuille"><span>💼</span>Portefeuille</button>
     <button data-view="ordres"><span>📝</span>Ordres</button>
     <button data-view="actus"><span>📰</span>Actus</button>
+    <button data-view="retro"><span>⏳</span>Rétro</button>
     <button data-view="apprendre"><span>🎓</span>Apprendre</button>
     <button data-view="trophees"><span>🏆</span>Trophées</button>
   </nav>
-  <div class="top-right"><button class="account-chip" id="accountChip" title="Changer de joueur / compte"></button><div class="top-cash" id="topCash"></div></div>
+  <div class="top-right"><button class="account-chip bell" id="bellChip" title="Alertes">🔔</button><button class="account-chip" id="accountChip" title="Changer de joueur / compte"></button><div class="top-cash" id="topCash"></div></div>
 </header>
 
 <div class="status" id="status"></div>
@@ -101,6 +102,10 @@
 
   <!-- ORDRES -->
   <section id="view-ordres" class="view">
+    <div class="card" id="alertsCard">
+      <div class="card-head"><h2>🔔 Alertes</h2><span class="muted small">pour ne rien rater quand ça bouge</span></div>
+      <div id="alertsBody"></div>
+    </div>
     <div class="card">
       <div class="card-head"><h2>Ordres en attente</h2><span class="muted small">exécutés automatiquement quand le prix est atteint</span></div>
       <div id="pending"></div>
@@ -123,12 +128,17 @@
     <div id="actusBody"><div class="empty"><div class="big">⏳</div>Chargement des actualités…</div></div>
   </section>
 
+  <!-- REMONTER LE TEMPS -->
+  <section id="view-retro" class="view">
+    <div id="retroBody"></div>
+  </section>
+
   <!-- APPRENDRE -->
   <section id="view-apprendre" class="view">
     <div class="learn-head card">
       <div>
         <h1>🎓 Apprendre la bourse</h1>
-        <p>14 petites leçons de 2 minutes, un quiz pour te tester et un lexique. Les mots <span class="term" data-term="Volatilité">soulignés</span> s'expliquent quand tu passes dessus ou que tu cliques.</p>
+        <p>16 petites leçons de 2 minutes, un quiz pour te tester et un lexique. Les mots <span class="term" data-term="Volatilité">soulignés</span> s'expliquent quand tu passes dessus ou que tu cliques.</p>
       </div>
       <div class="progress-ring" id="learnProgress"></div>
     </div>
