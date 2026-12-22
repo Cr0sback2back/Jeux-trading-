@@ -176,7 +176,7 @@ function Logic.execute(S: State, M: Market, sym: string, side: string, rawQty: n
 		end
 		local room = Logic.shortRoom(S, M)
 		if gross > room + EPS then
-			return "Limite atteinte : tu peux encore parier à la baisse pour " .. Util.eur(room) .. " (au total, pas plus que la valeur de ton portefeuille)."
+			return "Limite atteinte : tu peux encore jouer à la baisse pour " .. Util.eur(room) .. " (au total, pas plus que la valeur de ton portefeuille)."
 		end
 		local sp = S.shorts[sym] or { qty = 0, proceeds = 0, since = os.time() }
 		sp.qty += qty

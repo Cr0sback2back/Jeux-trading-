@@ -48,7 +48,7 @@ local HELP = {
 local DEFAULT_LIMIT = { limit = { buy = 0.98, sell = 1.05, short = 1.03, cover = 0.95 }, stop = { sell = 0.95, cover = 1.08 } }
 local QUESTION = {
 	buy = "Combien veux-tu investir ? (€)", sell = "Combien veux-tu vendre ? (€)",
-	short = "Pour combien veux-tu parier à la baisse ? (€)", cover = "Pour combien veux-tu racheter ? (€)",
+	short = "Pour combien veux-tu jouer à la baisse ? (€)", cover = "Pour combien veux-tu racheter ? (€)",
 }
 local VERB = { buy = "Acheter", sell = "Vendre", short = "Vendre à découvert", cover = "Racheter" }
 
@@ -227,7 +227,7 @@ local function warning(o: any): string?
 	elseif tr.side == "cover" and o.qty > (o.held and o.held.qty or 0) + 1e-6 then
 		return "Tu n'as que " .. Util.qty(o.held and o.held.qty or 0) .. " part(s) à racheter."
 	elseif tr.side == "short" and o.gross > Logic.shortRoom(S, App.M) + 1e-6 then
-		return "Tu ne peux parier à la baisse que pour " .. Util.eur(Logic.shortRoom(S, App.M)) .. " de plus."
+		return "Tu ne peux jouer à la baisse que pour " .. Util.eur(Logic.shortRoom(S, App.M)) .. " de plus."
 	end
 	return nil
 end
@@ -320,7 +320,7 @@ end
 local function setSide(side: string)
 	local a = current()
 	if side == "sell" and not App.S.positions[a.symbol] then
-		App.toast("Tu ne possèdes pas encore " .. a.name .. " : achète-en d'abord pour pouvoir le vendre. Pour parier sur une baisse, utilise « À découvert ».", "err")
+		App.toast("Tu ne possèdes pas encore " .. a.name .. " : achète-en d'abord pour pouvoir le vendre. Pour jouer sur une baisse, utilise « À découvert ».", "err")
 		return
 	elseif side == "short" and a.type == "crypto" then
 		App.toast("La vente à découvert n'est pas possible sur les cryptos dans le jeu.", "err")
@@ -437,7 +437,7 @@ function renderTrade()
 	go.Name = "Go"
 	table.insert(list, go)
 	table.insert(list, UI.muted("💵 Disponible : <b>" .. Util.eur(S.cash) .. "</b>" .. (p and " · Tu possèdes <b>" .. Util.qty(p.qty) .. "</b> part(s)" or "") .. (sp and " · Vendu à découvert : <b>" .. Util.qty(sp.qty) .. "</b> part(s)" or "")
-		.. (side == "short" and "\n📉 Tu peux encore parier à la baisse pour <b>" .. Util.eur(Logic.shortRoom(S, App.M)) .. "</b>." or "")
+		.. (side == "short" and "\n📉 Tu peux encore jouer à la baisse pour <b>" .. Util.eur(Logic.shortRoom(S, App.M)) .. "</b>." or "")
 		.. "\nLes parts fractionnées (ex : 0,5 action) sont autorisées, comme sur certaines applis."))
 	table.insert(list, UI.line())
 	table.insert(list, alertBox(a))

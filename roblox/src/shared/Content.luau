@@ -402,7 +402,7 @@ return {
 				{
 					["kind"] = "p",
 					["bullet"] = "",
-					["text"] = "Dans le jeu : bouton <b>« 📉 À découvert »</b> dans la fiche d'une action, puis <b>« Racheter »</b> pour clôturer. Au total, tu peux parier à la baisse jusqu'à la valeur de ton portefeuille, et le rachat est forcé si le prix monte de 50 %.",
+					["text"] = "Dans le jeu : bouton <b>« 📉 À découvert »</b> dans la fiche d'une action, puis <b>« Racheter »</b> pour clôturer. Au total, tu peux jouer à la baisse jusqu'à la valeur de ton portefeuille, et le rachat est forcé si le prix monte de 50 %.",
 				},
 				{
 					["kind"] = "p",

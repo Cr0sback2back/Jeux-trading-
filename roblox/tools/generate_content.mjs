@@ -65,5 +65,5 @@ function lua(v, ind = "") {
   return String(v);
 }
 fs.writeFileSync(path.join(here, "../src/shared/Content.luau"),
-  "-- Fichier généré par roblox/tools/generate_content.mjs à partir de site/content.js : ne pas modifier à la main.\nreturn " + lua(data).replaceAll("🪙", "🔶") + "\n"); // Roblox n'affiche pas 🪙
+  "-- Fichier généré par roblox/tools/generate_content.mjs à partir de site/content.js : ne pas modifier à la main.\nreturn " + lua(data).replaceAll("🪙", "🔶").replaceAll("parier à la baisse", "jouer à la baisse") + "\n"); // Roblox n'affiche pas 🪙 et interdit les paris
 console.log(`${data.lessons.length} leçons, ${data.quiz.length} questions, ${Object.keys(data.glossary).length} mots`);

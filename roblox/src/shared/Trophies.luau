@@ -10,7 +10,7 @@ local LIST = {
 	{ id = "limit", ic = "🎯", t = "Stratège", d = "Placer un ordre à cours limité" },
 	{ id = "stop", ic = "🛡️", t = "Prudent", d = "Placer un stop-loss" },
 	{ id = "trail", ic = "🔗", t = "Stop suiveur", d = "Placer un stop suiveur qui protège tes gains" },
-	{ id = "short", ic = "🐻", t = "L'ours", d = "Parier à la baisse avec une vente à découvert" },
+	{ id = "short", ic = "🐻", t = "L'ours", d = "Jouer à la baisse avec une vente à découvert" },
 	{ id = "short_win", ic = "🎯", t = "Bien vu !", d = "Racheter une vente à découvert avec un gain" },
 	{ id = "dividend", ic = "💶", t = "Rentier", d = "Toucher ton premier dividende" },
 	{ id = "retro", ic = "⏳", t = "Voyageur du temps", d = "Terminer un scénario « Remonter le temps »" },
