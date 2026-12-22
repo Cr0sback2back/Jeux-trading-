@@ -372,7 +372,7 @@ return {
 		{
 			["id"] = "decouvert",
 			["icon"] = "📉",
-			["title"] = "Parier à la baisse et protéger ses gains",
+			["title"] = "Jouer à la baisse et protéger ses gains",
 			["blocks"] = {
 				{
 					["kind"] = "p",
@@ -771,7 +771,7 @@ return {
 		["Banque centrale"] = "Institution qui gère la monnaie d'un pays ou d'une zone et fixe les taux d'intérêt : la BCE pour l'euro, la Fed pour le dollar.",
 		["Publication de résultats"] = "Moment où une entreprise dévoile ses ventes et bénéfices, en général tous les trimestres. Le cours bouge souvent beaucoup ce jour-là.",
 		["Vente à découvert"] = "Vendre des actions empruntées en espérant les racheter moins cher plus tard. On gagne si le prix baisse, on perd s'il monte, et la perte n'a pas de limite.",
-		["Appel de marge"] = "Quand un pari (comme une vente à découvert) perd trop, le courtier demande de remettre de l'argent ou ferme la position d'office. Dans le jeu : rachat forcé si le prix monte de 50 %.",
+		["Appel de marge"] = "Quand une position (comme une vente à découvert) perd trop, le courtier demande de remettre de l'argent ou ferme la position d'office. Dans le jeu : rachat forcé si le prix monte de 50 %.",
 		["Stop suiveur"] = "Stop-loss qui monte automatiquement avec le prix. Il vend si le prix recule d'un certain pourcentage depuis son plus haut.",
 		["Date de détachement"] = "Le jour où le dividende est « détaché » de l'action : il faut posséder l'action la veille pour le toucher. Ce jour-là, le prix baisse d'autant.",
 		["Rendement du dividende"] = "Dividendes versés sur un an divisés par le prix de l'action. Ex : 3 € de dividende pour une action à 60 € = 5 %.",

@@ -40,7 +40,7 @@ local HELP = {
 		limit = "La vente à découvert se fera seulement si le prix monte jusqu'à ton prix limite.",
 	},
 	cover = {
-		market = "Tu rachètes tout de suite les actions empruntées pour clôturer ton pari à la baisse.",
+		market = "Tu rachètes tout de suite les actions empruntées pour clôturer ta vente à découvert.",
 		limit = "Rachat automatique si le prix descend à ce niveau : tu encaisses ton gain.",
 		stop = "Stop-loss de vente à découvert : rachat automatique si le prix MONTE à ce niveau, pour limiter ta perte.",
 	},

@@ -111,7 +111,7 @@ add("order", 3, 6, function(session, req)
 		if a.type == "crypto" then
 			return fail("❌ La vente à découvert n'est pas possible sur les cryptos dans le jeu.")
 		elseif gross > Logic.shortRoom(S, M) + 1e-6 then
-			return fail("❌ Tu ne peux parier à la baisse que pour " .. Util.eur(Logic.shortRoom(S, M)) .. " de plus (pas plus que la valeur de ton portefeuille au total).")
+			return fail("❌ Tu ne peux jouer à la baisse que pour " .. Util.eur(Logic.shortRoom(S, M)) .. " de plus (pas plus que la valeur de ton portefeuille au total).")
 		end
 	end
 
