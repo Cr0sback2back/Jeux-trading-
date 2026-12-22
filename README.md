@@ -15,6 +15,8 @@ CAC 40, NASDAQ, Dow Jones, S&P 500, DAX, actions françaises et américaines, cr
 
 La partie est sauvegardée dans le navigateur (sur l'appareil utilisé).
 
+🎮 Une **version Roblox** du jeu se trouve dans [`roblox/`](roblox/README.md).
+
 ## Comment ça marche (pour les curieux)
 
 - `site/` contient le jeu (HTML, CSS, JavaScript, sans rien à installer).
