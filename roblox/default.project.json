@@ -1,0 +1,13 @@
+{
+  "name": "BourseLab",
+  "tree": {
+    "$className": "DataModel",
+    "HttpService": { "$properties": { "HttpEnabled": true } },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": { "StarterPlayerScripts": { "Client": { "$path": "src/client" } } },
+    "Lighting": { "$properties": { "Ambient": [0.04, 0.06, 0.13], "Brightness": 1, "Technology": "ShadowMap" } },
+    "Workspace": { "$properties": { "StreamingEnabled": true } }
+  }
+}

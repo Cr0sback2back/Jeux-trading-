@@ -1,0 +1,57 @@
+name: Relancer la mise à jour des prix
+
+# GitHub retarde beaucoup les tâches planifiées. Ici, chaque passage attend la durée du minuteur de
+# l'environnement « pause-prix » (sans occuper de machine), demande une mise à jour, puis se relance.
+# Sans ce minuteur, rien ne se passe. Pour tout arrêter : Actions > ce workflow > ... > Disable workflow.
+on:
+  workflow_dispatch:
+  schedule:
+    # Seulement pour redémarrer la chaîne si elle s'est arrêtée (week-end, panne)
+    - cron: "17 * * * *"
+
+# Une seule chaîne à la fois
+concurrency:
+  group: relance-prix
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verifier:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      actif: ${{ steps.choix.outputs.actif }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: choix
+        run: python3 scripts/relance_prix.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  relancer:
+    needs: verifier
+    if: needs.verifier.outputs.actif == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: pause-prix # le minuteur retient ce travail avant qu'il démarre
+      deployment: false
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: choix
+        run: python3 scripts/relance_prix.py
+      - name: Mettre à jour les prix et publier
+        if: steps.choix.outputs.publier == 'true'
+        run: gh workflow run site.yml --ref main
+      - name: Se relancer
+        if: "!cancelled() && steps.choix.outputs.actif == 'true'"
+        run: gh workflow run prix.yml --ref main
