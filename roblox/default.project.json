@@ -7,7 +7,7 @@
     "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "StarterPlayer": { "StarterPlayerScripts": { "Client": { "$path": "src/client" } } },
-    "Lighting": { "$properties": { "Ambient": [0.04, 0.06, 0.13], "Brightness": 1 } },
+    "Lighting": { "$properties": { "Ambient": [0.04, 0.06, 0.13], "Brightness": 1, "Technology": "ShadowMap" } },
     "Workspace": { "$properties": { "StreamingEnabled": true } }
   }
 }

@@ -29,7 +29,9 @@ for _, t in TABS do
 	App.views[t[1]] = t[4]
 end
 
-local gui = UI.new("ScreenGui", { Name = "BourseLab", IgnoreGuiInset = true, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = player:WaitForChild("PlayerGui") })
+local playerGui = player:WaitForChild("PlayerGui")
+local gui: any = nil
+local buildId = 0
 local scaler: any, root: any, body: any
 local top: any = {}
 
@@ -114,6 +116,7 @@ local function renderTabs()
 	row.AutomaticSize = Enum.AutomaticSize.None
 	row.Size = UDim2.fromScale(1, 1)
 	row.Parent = top.tabs
+	UI.settle(top.tabs)
 end
 
 ---------- Navigation ----------
@@ -149,9 +152,13 @@ local function build()
 	-- Petits téléphones : on réduit un peu. Très grands écrans : on agrandit.
 	App.scale = if screen.Y < 620 then math.max(0.72, screen.Y / 620) elseif screen.Y > 1300 then screen.Y / 1080 else 1
 	App.width = screen.X / App.scale
-	if root then
-		root:Destroy()
+	-- Un ScreenGui tout neuf à chaque fois : si on remplit à nouveau l'ancien, Roblox dessine les boutons mais ignore les clics
+	if gui then
+		gui:Destroy()
 	end
+	gui = UI.new("ScreenGui", { Name = "BourseLab", IgnoreGuiInset = true, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui })
+	buildId += 1
+	local id = buildId
 	root = UI.new("Frame", { Name = "Root", Size = UDim2.fromScale(1 / App.scale, 1 / App.scale), BackgroundColor3 = C.bg, Parent = gui })
 	scaler = UI.new("UIScale", { Scale = App.scale, Parent = root })
 	UI.new("Frame", { Name = "Glow", Size = UDim2.new(1, 0, 0, 420), BackgroundColor3 = C.accent, Parent = root }, {
@@ -162,6 +169,7 @@ local function build()
 	local inset = GuiService.TopbarInset
 	local barHeight = math.max(48, inset.Max.Y / App.scale)
 	local barX = inset.Min.X / App.scale
+	App.safeLeft, App.safeTop = barX, barHeight
 	local barWidth = if inset.Width > 0 then inset.Width / App.scale else App.width
 	local bar = UI.new("Frame", { Name = "TopBar", Position = UDim2.fromOffset(barX, 0), Size = UDim2.fromOffset(barWidth, barHeight), Parent = root })
 	UI.new("TextLabel", {
@@ -199,7 +207,10 @@ local function build()
 	renderTop()
 	renderStatus()
 	if App.S then
-		showView()
+		task.wait() -- la zone qui défile doit avoir sa taille avant d'être remplie
+		if id == buildId then
+			showView()
+		end
 	else
 		UI.set(body, { UI.empty("📈", "Ouverture de ta partie…") })
 	end

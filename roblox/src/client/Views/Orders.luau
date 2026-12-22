@@ -48,7 +48,7 @@ local function alerts(): any
 			local a = BY[x.sym]
 			table.insert(list, UI.cols({ 0.75, 0.25 }, 8, {
 				UI.text("<b>" .. nameOf(x.sym) .. "</b> " .. (x.dir == "above" and "au-dessus de " or "en dessous de ") .. (a and Util.price(a, x.px) .. " " .. UI.grey("(actuellement " .. Util.price(a) .. ")") or tostring(x.px)), { TextSize = UI.S.small }),
-				UI.button(if App.mobile() then "✕" else "Supprimer", function()
+				UI.button(if App.mobile() then "×" else "Supprimer", function()
 					App.act("delAlert", x.id)
 				end, { Style = "danger", Small = true, Full = true }),
 			}))

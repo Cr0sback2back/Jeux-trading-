@@ -18,6 +18,8 @@ local App = {
 	view = "marche",
 	width = 1200, -- largeur utile, après mise à l'échelle
 	scale = 1,
+	safeLeft = 0, -- place prise en haut à gauche par les boutons de Roblox
+	safeTop = 0,
 	root = nil :: any,
 	overlay = nil :: any,
 	views = {} :: { [string]: any },
@@ -96,19 +98,23 @@ function App.modal(name: string, maxWidth: number, build: (any, () -> ()) -> (),
 		end
 	end
 	local width = math.min(maxWidth, App.width - 16)
+	-- Sur petit écran, la fenêtre passe sous les boutons de Roblox, qui cacheraient son titre
+	local top = if (App.width - width) / 2 < App.safeLeft then App.safeTop else 0
 	-- Le bouton intercepte les clics pour ne pas fermer la fenêtre en cliquant dedans
 	local card = UI.new("TextButton", {
-		Name = "Window", Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, width, 0.94, 0),
+		Name = "Window", Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, top / 2),
+		Size = if top > 0 then UDim2.new(0, width, 1, -top - 12) else UDim2.new(0, width, 0.94, 0),
 		BackgroundColor3 = C.bg2, Parent = shade,
 	}, { UI.corner(20), UI.stroke() })
 	local body = App.scroller(card, 14)
 	body.Name = "Body"
 	UI.new("TextButton", {
-		Name = "Close", Text = "✕", TextSize = 18, FontFace = UI.bold, TextColor3 = C.text, BackgroundColor3 = C.card2, AnchorPoint = Vector2.new(1, 0),
+		Name = "Close", Text = "×", TextSize = 18, FontFace = UI.bold, TextColor3 = C.text, BackgroundColor3 = C.card2, AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -12, 0, 12), Size = UDim2.fromOffset(38, 38), ZIndex = 5, Parent = card,
 	}, { UI.corner(10), UI.stroke() }).Activated:Connect(close)
 	shade.Activated:Connect(close)
 	build(body, close)
+	UI.settle(body)
 	return close
 end
 
@@ -216,7 +222,7 @@ function App.select(options: { any }, current: any, onPick: (any) -> ()): any
 		end
 	end
 	local b
-	b = UI.button(label .. "  ▾", function()
+	b = UI.button(label .. "  ▼", function()
 		local shade = UI.new("TextButton", { Name = "Menu", Text = "", Size = UDim2.fromScale(1, 1), ZIndex = 50, Parent = App.overlay })
 		shade.Activated:Connect(function()
 			shade:Destroy()

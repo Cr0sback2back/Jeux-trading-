@@ -65,5 +65,5 @@ function lua(v, ind = "") {
   return String(v);
 }
 fs.writeFileSync(path.join(here, "../src/shared/Content.luau"),
-  "-- Fichier généré par roblox/tools/generate_content.mjs à partir de site/content.js : ne pas modifier à la main.\nreturn " + lua(data) + "\n");
+  "-- Fichier généré par roblox/tools/generate_content.mjs à partir de site/content.js : ne pas modifier à la main.\nreturn " + lua(data).replaceAll("🪙", "🔶") + "\n"); // Roblox n'affiche pas 🪙
 console.log(`${data.lessons.length} leçons, ${data.quiz.length} questions, ${Object.keys(data.glossary).length} mots`);

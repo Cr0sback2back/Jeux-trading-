@@ -20,7 +20,7 @@ local parts: any = {}
 
 local FILTERS = {
 	{ "all", "Tout" }, { "index", "Indices" }, { "CAC 40", "🇫🇷 CAC 40" }, { "Dow Jones", "🇺🇸 Dow Jones" },
-	{ "NASDAQ 100", "💻 NASDAQ 100" }, { "crypto", "🪙 Crypto" }, { "fav", "⭐ Favoris" },
+	{ "NASDAQ 100", "💻 NASDAQ 100" }, { "crypto", "🔶 Crypto" }, { "fav", "⭐ Favoris" },
 }
 local SORTS = { { "default", "Tri : par défaut" }, { "up", "Plus fortes hausses" }, { "down", "Plus fortes baisses" }, { "name", "Nom A→Z" } }
 
@@ -233,14 +233,14 @@ function View.mount(body: any)
 		renderGrid()
 	end)
 	search.Name = "Search"
+	renderTop()
+	renderTools()
+	renderGrid()
 	UI.set(body, {
 		parts.top, parts.chips, search,
 		UI.box({ UI.text("💡 <b>Conseil :</b> " .. tipText, { TextSize = UI.S.small }) }, C.card, { Stroke = C.line }),
 		parts.movers, parts.grid,
 	})
-	renderTop()
-	renderTools()
-	renderGrid()
 end
 
 function View.update(body: any)

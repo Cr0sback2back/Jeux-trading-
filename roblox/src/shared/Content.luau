@@ -701,7 +701,7 @@ return {
 		},
 		{
 			["id"] = "crypto",
-			["icon"] = "🪙",
+			["icon"] = "🔶",
 			["title"] = "Et les crypto-monnaies ?",
 			["blocks"] = {
 				{

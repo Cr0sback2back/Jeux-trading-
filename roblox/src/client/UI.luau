@@ -69,9 +69,30 @@ function UI.clear(parent: Instance)
 	end
 end
 
+-- Quand on redessine un morceau d'écran, Roblox affiche les nouveaux boutons mais ignore les clics sur une partie d'entre eux.
+-- Les retirer puis les remettre une image plus tard, quand ils ont leur taille, règle le problème.
+function UI.settle(parent: Instance)
+	if not (parent:FindFirstChildWhichIsA("GuiButton", true) or parent:FindFirstChildWhichIsA("TextBox", true)) then
+		return
+	end
+	task.spawn(function()
+		task.wait()
+		if not parent.Parent then
+			return -- page fermée entre-temps
+		end
+		for _, child in parent:GetChildren() do
+			if child:IsA("GuiObject") then
+				child.Parent = nil
+				child.Parent = parent
+			end
+		end
+	end)
+end
+
 function UI.set(parent: Instance, children: { any })
 	UI.clear(parent)
 	UI.fill(parent, children)
+	UI.settle(parent)
 end
 
 function UI.corner(r: number): UICorner
